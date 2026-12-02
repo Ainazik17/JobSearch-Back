@@ -36,8 +36,8 @@ public class AdminSubscriptionController {
     }
 
     @PutMapping("/{id}/deactivate")
-    public ResponseEntity<Void> deactivateSubscription(@PathVariable Long id) {
-        adminSubscriptionService.deactivateSubscription(id);
+    public ResponseEntity<Void> deactivateSubscription(@PathVariable Long id, Authentication authentication) {
+        adminSubscriptionService.deactivateSubscription(id, authentication.getName());
         return ResponseEntity.ok().build();
     }
 }

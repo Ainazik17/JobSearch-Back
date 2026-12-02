@@ -99,11 +99,30 @@ public class Withdrawal {
     @Column(length = 1000)
     private String errorMessage;
 
+    /** Сколько баллов списано за этот вывод (для возврата при отказе) */
+    @Column(name = "points_amount")
+    private Integer pointsAmount;
+
+    @Column(name = "comment")
+    private String comment;
+
+    /** Почему вывод отправлен на ручную проверку */
+    @Column(name = "review_reasons", length = 1000)
+    private String reviewReasons;
+
+    @Column(name = "reviewed_by")
+    private String reviewedBy;
+
+    @Column(name = "reviewed_at")
+    private LocalDateTime reviewedAt;
+
     public enum WithdrawalStatus {
         PENDING,      // Ожидает обработки
         PROCESSING,   // В процессе
         SUCCEEDED,    // Успешно
         FAILED,       // Ошибка
-        CANCELED      // Отменен
+        CANCELED,     // Отменен
+        REVIEW,       // Ждёт проверки администратором, в банк ещё не отправлен
+        REJECTED      // Отклонён администратором, баллы возвращены
     }
 }

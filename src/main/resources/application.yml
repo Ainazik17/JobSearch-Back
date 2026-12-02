@@ -100,6 +100,16 @@ claude:
   api-key: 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
   model: claude-haiku-4-5-20251001
 
+# Бонусная система: удержание реферальных баллов и правила ручной проверки выводов
+bonus:
+  referral:
+    hold-days: ${BONUS_REFERRAL_HOLD_DAYS:14}      # свежие реферальные баллы нельзя вывести N дней (защита от возвратов)
+  withdraw:
+    review-amount-som: ${BONUS_REVIEW_AMOUNT_SOM:500}  # от этой суммы — проверка администратором
+    new-account-days: ${BONUS_NEW_ACCOUNT_DAYS:7}
+    max-per-day: ${BONUS_MAX_WITHDRAWALS_PER_DAY:2}
+    referral-burst: ${BONUS_REFERRAL_BURST:5}
+
 finik-withdraw:
   api-key: iFKEAzkc8f5wPrSVmnL6U60hYrhuqxBK8tZDS8jv
   account-id: 0090ec57-8f81-4d76-abc1-83dc08d076a5
@@ -107,6 +117,12 @@ finik-withdraw:
   private-key-path: classpath:private_key.pem
   public-key-path: classpath:finik-public-key.pem
   base-url: https://api.paymentsgateway.averspay.kg
+  # fields.senderData для averspay-elqr / averspay-elqr-mbank (МПЦ, обязательно с 27.11.2026)
+  sender:
+    type: ${FINIK_SENDER_TYPE:}            # ИП | ОсОО | Другое
+    short-name: ${FINIK_SENDER_SHORT_NAME:}
+    full-name: ${FINIK_SENDER_FULL_NAME:}
+    inn: ${FINIK_SENDER_INN:}
 finik:
   api-key: LOlnU70w7LtRpBZ5HAxLaVatjIXQLGS9xmeSmWM4
   account-id: d54479fa-bea8-4762-ba96-6ec8b1eaea26

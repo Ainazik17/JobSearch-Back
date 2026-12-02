@@ -18,4 +18,15 @@ public class FinikWConfig {
     private String webhookURL;
     private String userId;
 
+    /** Реквизиты отправителя (WORK KG) для fields.senderData в averspay-elqr / averspay-elqr-mbank */
+    private Sender sender = new Sender();
+
+    @Data
+    public static class Sender {
+        private String type;       // ИП | ОсОО | Другое
+        private String shortName;  // сокращённое наименование для пользователя
+        private String fullName;   // полное наименование при регистрации
+        private String inn;
+    }
+
 }

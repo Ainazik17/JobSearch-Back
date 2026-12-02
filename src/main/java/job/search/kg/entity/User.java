@@ -41,8 +41,20 @@ public class User {
     @Column(name = "language", nullable = false)
     private Language language = Language.RU;
 
+    /** Выводимые баллы (реферальные 10% и всё, что было до разделения кошельков). Можно вывести на карту. */
     @Column(name = "balance", nullable = false)
     private Integer balance = 0;
+
+    /** Подарочные баллы WORK KG (бонус за PRO, регистрация, задания). Только внутри платформы, вывести нельзя. */
+    @Column(name = "gift_balance", nullable = false)
+    private Integer giftBalance = 0;
+
+    /** Администратор запретил реферальные начисления (накрутки, мультиаккаунты) */
+    @Column(name = "referral_blocked", nullable = false)
+    private Boolean referralBlocked = false;
+
+    @Column(name = "referral_blocked_reason", length = 500)
+    private String referralBlockedReason;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "referrer_id")

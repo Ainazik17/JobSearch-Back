@@ -1,11 +1,28 @@
 package job.search.kg.dto.response.user;
 
+import job.search.kg.entity.Subscription;
 import lombok.Data;
+
+import java.util.List;
 
 @Data
 public class ReferralInfoResponse {
     private String referralCode;
     private String referralLink;
     private Integer referralsCount;
+    /** Приглашённые, которые хотя бы раз оплатили PRO */
+    private Integer payingReferralsCount;
+    /** Устарело: за регистрацию друга больше не начисляется (всегда 0) */
     private Integer rewardPerReferral;
+    /** Процент с каждой оплаты PRO приглашённым */
+    private Integer rewardPercent;
+    /** Сколько месяцев с первой покупки друга платятся 10% */
+    private Integer rewardMonths;
+    /** Всего заработано на приглашениях, баллы */
+    private Integer earnedPoints;
+    /** Сколько баллов принесёт оплата каждого тарифа другом */
+    private List<Example> examples;
+
+    public record Example(Subscription.PlanType planType, String planTitle, int price, int points) {
+    }
 }

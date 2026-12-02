@@ -53,10 +53,49 @@ public class Payment {
     @Column(name = "completed_at")
     private LocalDateTime completedAt;
 
+    @Column(name = "currency", length = 3, nullable = false)
+    private String currency = "KGS";
+
+    /** true — оплачено при действующей подписке (продление) */
+    @Column(name = "is_renewal")
+    private Boolean isRenewal;
+
+    @Column(name = "bonus_points")
+    private Integer bonusPoints;
+
+    /** Сколько баллов получил пригласивший с этого платежа */
+    @Column(name = "referral_points")
+    private Integer referralPoints;
+
+    @Column(name = "subscription_id")
+    private Long subscriptionId;
+
+    /** Дата окончания PRO сразу после этого платежа */
+    @Column(name = "subscription_end_date")
+    private LocalDateTime subscriptionEndDate;
+
+    @Column(name = "failure_reason")
+    private String failureReason;
+
+    @Column(name = "refunded_at")
+    private LocalDateTime refundedAt;
+
+    @Column(name = "refund_reason", length = 500)
+    private String refundReason;
+
+    @Column(name = "refunded_by")
+    private String refundedBy;
+
+    /** Баллы, которые не удалось списать при возврате (уже потрачены или выведены) */
+    @Column(name = "clawback_shortfall")
+    private Integer clawbackShortfall;
+
     public enum PaymentStatus {
         PENDING,
         SUCCESS,
         FAILED,
-        EXPIRED
+        EXPIRED,
+        CANCELED,
+        REFUNDED   // деньги возвращены, бонусы и реферальные баллы списаны, срок PRO уменьшен
     }
 }

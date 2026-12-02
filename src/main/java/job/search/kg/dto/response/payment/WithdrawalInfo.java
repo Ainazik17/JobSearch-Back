@@ -9,4 +9,8 @@ public class WithdrawalInfo {
     private Integer maxWithdrawalSoms;
     private Boolean canWithdraw;
     private Integer pointsPerSom;
+    private Integer cashBalance;
+    private Integer giftBalance;
+    private Integer heldPoints;
+    private Integer holdDays;
 }

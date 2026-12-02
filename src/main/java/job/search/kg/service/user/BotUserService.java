@@ -68,7 +68,9 @@ public class BotUserService {
         response.setFirstName(user.getFirstName());
         // номер мог быть указан только в вакансии/резюме — подставим его в формы подработки
         response.setPhone(userContactService.knownPhone(user));
-        response.setBalance(user.getBalance());
+        response.setBalance(user.getBalance() + user.getGiftBalance());
+        response.setCashBalance(user.getBalance());
+        response.setGiftBalance(user.getGiftBalance());
         response.setReferralCode(user.getReferralCode());
 
         return response;

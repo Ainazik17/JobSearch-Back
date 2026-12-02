@@ -29,6 +29,7 @@ public class BankWithdrawalService {
     private final FinikSignatureUtil signatureUtil;
     private final ObjectMapper objectMapper;
     private final RestTemplate restTemplate;
+    private final SenderData senderData;
 
     public CheckRecipientResponse checkRecipientForBank(
             String serviceId,
@@ -62,6 +63,7 @@ public class BankWithdrawalService {
             fields.put("service", serviceCode);
             fields.put("total", amount);
         }
+        senderData.putIfRequired(serviceId, fields);
 
         request.setFields(fields);
 
@@ -211,6 +213,7 @@ public class BankWithdrawalService {
                 fields.put("qp_comment", " ");
             }
         }
+        senderData.putIfRequired(serviceId, fields);
 
         request.setFields(fields);
 

@@ -3,6 +3,7 @@ package job.search.kg.repo;
 import job.search.kg.entity.Subscription;
 import job.search.kg.entity.User;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,10 +14,14 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface SubscriptionRepository extends JpaRepository<Subscription, Long> {
+public interface SubscriptionRepository extends JpaRepository<Subscription, Long>, JpaSpecificationExecutor<Subscription> {
 
-    @Query("SELECT s FROM Subscription s WHERE s.user = :user AND s.isActive = true AND s.endDate > :now ORDER BY s.endDate DESC")
-    Optional<Subscription> findActiveSubscription(@Param("user") User user, @Param("now") LocalDateTime now);
+    /** Действующая подписка с самым поздним концом (старые данные могут содержать несколько активных строк) */
+    default Optional<Subscription> findActiveSubscription(User user, LocalDateTime now) {
+        return findFirstByUserAndIsActiveTrueAndEndDateAfterOrderByEndDateDesc(user, now);
+    }
+
+    Optional<Subscription> findFirstByUserAndIsActiveTrueAndEndDateAfterOrderByEndDateDesc(User user, LocalDateTime now);
 
     Long countByIsActive(Boolean isActive);
 
@@ -27,5 +32,16 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, Long
     int deactivateExpiredSubscriptions(@Param("currentDate") LocalDateTime currentDate);
 
     Long countByCreatedAtBetween(LocalDateTime startDate, LocalDateTime endDate);
+
+    /** Истёкшие, но ещё помеченные активными — их переводим в FREE */
+    @Query("SELECT s FROM Subscription s JOIN FETCH s.user WHERE s.isActive = true AND s.endDate <= :now")
+    List<Subscription> findExpiredStillActive(@Param("now") LocalDateTime now);
+
+    @Query("SELECT COUNT(s) FROM Subscription s WHERE s.isActive = true AND s.endDate > :now")
+    long countActive(@Param("now") LocalDateTime now);
+
+    @Query("SELECT COUNT(DISTINCT s.user.id) FROM Subscription s WHERE s.endDate <= :now AND s.user.id NOT IN "
+            + "(SELECT a.user.id FROM Subscription a WHERE a.isActive = true AND a.endDate > :now)")
+    long countUsersWithOnlyExpired(@Param("now") LocalDateTime now);
 
 }

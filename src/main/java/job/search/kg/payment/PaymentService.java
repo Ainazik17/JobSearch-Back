@@ -9,6 +9,7 @@ import job.search.kg.entity.User;
 import job.search.kg.repo.PaymentRepository;
 import job.search.kg.repo.SubscriptionRepository;
 import job.search.kg.repo.UserRepository;
+import job.search.kg.service.pro.ProPlans;
 import job.search.kg.service.user.BotSubscriptionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -119,7 +120,9 @@ public class PaymentService {
     }
 
     /**
-     * Создание платежа для теста
+     * Оплата тарифа PRO. Разрешена и при действующем PRO — это продление (дни добавятся к остатку
+     * после подтверждения оплаты). Повторное нажатие в течение 25 минут возвращает ту же ссылку,
+     * а не создаёт второй платёж.
      */
     @Transactional
     public CreatePaymentResponse createPayment(
@@ -128,26 +131,28 @@ public class PaymentService {
             String redirectURL
     ) throws Exception {
 
-        // 1. Валидация
         if (telegramId == null || planType == null) {
             throw new IllegalArgumentException("telegramId and planType are required");
         }
+        ProPlans.Plan plan = ProPlans.forSale(planType);
 
-        // 2. Проверяем пользователя
         User user = userRepository.findByTelegramId(telegramId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
-
-        boolean hasActiveSubs = botSubscriptionService.hasActiveSubscription(telegramId);
-
-        if (hasActiveSubs) {
-            throw new RuntimeException("Already have active subscription. Wait its expiration and try again");
+        var pending = paymentRepository
+                .findFirstByUserIdAndPlanTypeAndStatusAndCreatedAtAfterAndPaymentUrlIsNotNullOrderByCreatedAtDesc(
+                        user.getId(), planType, Payment.PaymentStatus.PENDING, LocalDateTime.now().minusMinutes(25));
+        if (pending.isPresent() && pending.get().getAmount().compareTo(BigDecimal.valueOf(plan.price())) == 0) {
+            Payment p = pending.get();
+            log.info("Reusing pending payment {} for user={}, plan={}", p.getPaymentId(), telegramId, planType);
+            return new CreatePaymentResponse(p.getPaymentId(), p.getPaymentUrl(), p.getStatus().name());
         }
-        // 5. Создаем запись в БД СНАЧАЛА
+
         Payment payment = new Payment();
         payment.setUser(user);
         payment.setPaymentId(UUID.randomUUID().toString());
-        payment.setAmount(BigDecimal.valueOf(getSubscriptionCost(planType)));
+        payment.setAmount(BigDecimal.valueOf(plan.price()));
+        payment.setCurrency(ProPlans.CURRENCY);
         payment.setStatus(Payment.PaymentStatus.PENDING);
         payment.setPlanType(planType);
         payment.setCreatedAt(LocalDateTime.now());
@@ -157,7 +162,7 @@ public class PaymentService {
                 payment.getId(), payment.getPaymentId(), telegramId, planType);
 
         try {
-            String description = "Оплата тарифа: " + getSubscriptionTrans(planType);
+            String description = "WORK KG PRO — " + ProPlans.title(planType);
             String paymentUrl = finikPaymentService.createPayment(
                     UUID.fromString(payment.getPaymentId()),
                     payment.getAmount(),
@@ -165,14 +170,12 @@ public class PaymentService {
                     redirectURL
             );
 
-            // 7. Сохраняем URL
             payment.setPaymentUrl(paymentUrl);
             payment = paymentRepository.save(payment);
 
             log.info("Payment URL received: paymentId={}, url={}",
                     payment.getPaymentId(), paymentUrl);
 
-            // 8. Возвращаем ответ
             return new CreatePaymentResponse(
                     payment.getPaymentId(),
                     paymentUrl,
@@ -180,14 +183,19 @@ public class PaymentService {
             );
 
         } catch (Exception e) {
-            // При ошибке помечаем платеж как FAILED
             payment.setStatus(Payment.PaymentStatus.FAILED);
+            payment.setFailureReason("CREATE_FAILED: " + truncate(e.getMessage(), 200));
             paymentRepository.save(payment);
 
             log.error("Failed to create payment in Finik: paymentId={}",
                     payment.getPaymentId(), e);
             throw e;
         }
+    }
+
+    private static String truncate(String s, int max) {
+        if (s == null) return null;
+        return s.length() > max ? s.substring(0, max) : s;
     }
 
     @Transactional
@@ -291,23 +299,5 @@ public class PaymentService {
                 .createdAt(payment.getCreatedAt())
                 .paidAt(payment.getCompletedAt())
                 .build();
-    }
-
-    private int getSubscriptionCost(Subscription.PlanType planType) {
-        return switch (planType) {
-            case THREE_DAYS -> 169;
-            case ONE_WEEK -> 149;      // 150 сом = 1500 баллов
-            case ONE_MONTH -> 290;     // 500 сом = 5000 баллов
-            case THREE_MONTHS -> 490; // 1200 сом = 12000 баллов
-        };
-    }
-
-    private String getSubscriptionTrans(Subscription.PlanType planType) {
-        return switch (planType) {
-            case THREE_DAYS -> "3-дневный";
-            case ONE_WEEK -> "Недельный";      // 150 сом = 1500 баллов
-            case ONE_MONTH -> "1-месячный";     // 500 сом = 5000 баллов
-            case THREE_MONTHS -> "3-месячный"; // 1200 сом = 12000 баллов
-        };
     }
 }

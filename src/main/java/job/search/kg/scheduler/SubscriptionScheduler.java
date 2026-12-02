@@ -1,6 +1,10 @@
 package job.search.kg.scheduler;
 
+import job.search.kg.entity.Subscription;
+import job.search.kg.entity.User;
 import job.search.kg.repo.SubscriptionRepository;
+import job.search.kg.service.pro.ProNotifications;
+import job.search.kg.util.AfterCommit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -8,22 +12,39 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
+/**
+ * Перевод на FREE после окончания PRO. Доступ и так закрывается ровно в end_date
+ * (проверка активности смотрит на end_date > now), здесь только снимаем флаг и сообщаем пользователю.
+ * Ошибки платёжной системы сюда не влияют: срок меняется только подтверждёнными оплатами.
+ */
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class SubscriptionScheduler {
 
     private final SubscriptionRepository subscriptionRepository;
+    private final ProNotifications notifications;
 
-    @Scheduled(cron = "0 0 4 * * ?")
+    @Scheduled(cron = "0 5 * * * ?") // каждый час
     @Transactional
     public void deactivateExpiredSubscriptions() {
-        log.info("Starting scheduled task to deactivate expired subscriptions");
-
         LocalDateTime now = LocalDateTime.now();
-        int deactivatedCount = subscriptionRepository.deactivateExpiredSubscriptions(now);
+        List<Subscription> expired = subscriptionRepository.findExpiredStillActive(now);
+        if (expired.isEmpty()) return;
 
-        log.info("Deactivated {} expired subscriptions", deactivatedCount);
+        for (Subscription sub : expired) {
+            sub.setIsActive(false);
+            User user = sub.getUser();
+            // Сообщаем, только если у пользователя не осталось другой действующей подписки
+            if (subscriptionRepository.findActiveSubscription(user, now).filter(s -> !s.getId().equals(sub.getId())).isEmpty()) {
+                Long tg = user.getTelegramId();
+                User.Language lang = user.getLanguage();
+                AfterCommit.run(() -> notifications.sendExpired(tg, lang));
+            }
+        }
+        subscriptionRepository.saveAll(expired);
+        log.info("Deactivated {} expired subscriptions", expired.size());
     }
 }

@@ -25,6 +25,8 @@ public class FinikWebhookController {
     private final WebhookSignatureValidator signatureValidator;
     private final WithdrawalWebhookService withdrawalWebhookService;
     private final FinikWebhookService webhookService;
+    private final job.search.kg.payment.FinikWebhookVerifier finikWebhookVerifier;
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
 
     @PostMapping("/payment-status")
     public ResponseEntity<Map<String, String>> handlePaymentStatus(
@@ -75,16 +77,22 @@ public class FinikWebhookController {
         }
     }
 
+    /**
+     * Webhook эквайринга (оплата PRO и бустов). Тело берём сырым — подпись считается по нему.
+     * 200 — обработано (в том числе повтор), 403 — неверная подпись, 500 — ошибка: Finik повторит,
+     * а повтор безопасен (идемпотентность в PaymentFulfillmentService).
+     */
     @PostMapping("/payment")
     public ResponseEntity<Void> handleWebhook(
-            @RequestBody WebhookData webhook,
+            @RequestBody String rawBody,
             @RequestHeader Map<String, String> headers
     ) {
         try {
-
-            // Обрабатываем webhook
+            if (!finikWebhookVerifier.isTrusted("post", "/api/webhooks/finik/payment", headers, rawBody)) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+            }
+            WebhookData webhook = objectMapper.readValue(rawBody, WebhookData.class);
             webhookService.processWebhook(webhook);
-
             return ResponseEntity.ok().build();
 
         } catch (Exception e) {

@@ -9,12 +9,10 @@ import job.search.kg.entity.Payment;
 import job.search.kg.payment.FinikWebhookService;
 import job.search.kg.payment.PaymentService;
 import job.search.kg.repo.PaymentRepository;
-import job.search.kg.service.user.BotSubscriptionService;
 import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -30,7 +28,6 @@ public class PaymentController {
     private final PaymentService paymentService;
     private final FinikWebhookService finikWebhookService;
     private final PaymentRepository paymentRepository;
-    private final BotSubscriptionService botSubscriptionService;
 
     @SneakyThrows
     @PostMapping("/create/{telegramId}")
@@ -54,52 +51,20 @@ public class PaymentController {
     }
 
     /**
-     * Получение информации о платеже
-     * GET /api/payments/{paymentId}
+     * Вызывается после возврата с Finik. Раньше сразу ставил SUCCESS и выдавал подписку — это позволяло
+     * получить PRO без оплаты. Теперь только сообщает статус: PRO выдаётся исключительно по подписанному
+     * webhook Finik (PaymentFulfillmentService). Клиент опрашивает этот метод, пока статус PENDING.
      */
-    /**
-     * Вызывается ботом после редиректа с Finik.
-     * Проверяет статус платежа напрямую и сразу создаёт подписку — не ждёт вебхука.
-     */
-    @Transactional
     @PostMapping("/confirm/{paymentId}")
     public ResponseEntity<Map<String, Object>> confirmPayment(@PathVariable String paymentId) {
-        Payment payment = paymentRepository.findByPaymentId(paymentId)
-                .orElse(null);
-
+        Payment payment = paymentRepository.findByPaymentId(paymentId).orElse(null);
         if (payment == null) {
             return ResponseEntity.notFound().build();
         }
-
-        // Уже активирован
-        if (payment.getStatus() == Payment.PaymentStatus.SUCCESS) {
-            return ResponseEntity.ok(Map.of("status", "SUCCESS", "subscriptionCreated", true));
-        }
-
-        // Временно: активируем сразу после редиректа, не ждём вебхук
-        if (payment.getStatus() == Payment.PaymentStatus.PENDING
-                || payment.getStatus() == Payment.PaymentStatus.EXPIRED) {
-            payment.setStatus(Payment.PaymentStatus.SUCCESS);
-            payment.setCompletedAt(java.time.LocalDateTime.now());
-            paymentRepository.save(payment);
-
-            if (payment.getPlanType() != null) {
-                botSubscriptionService.createSubscription(
-                        payment.getUser().getTelegramId(),
-                        payment.getPlanType(),
-                        payment.getPaymentId()
-                );
-            }
-
-            log.info("Subscription auto-activated on confirm: paymentId={}, user={}",
-                    paymentId, payment.getUser().getTelegramId());
-
-            return ResponseEntity.ok(Map.of("status", "SUCCESS", "subscriptionCreated", true));
-        }
-
+        boolean success = payment.getStatus() == Payment.PaymentStatus.SUCCESS;
         return ResponseEntity.ok(Map.of(
                 "status", payment.getStatus().name(),
-                "subscriptionCreated", false
+                "subscriptionCreated", success && payment.getPlanType() != null
         ));
     }
 

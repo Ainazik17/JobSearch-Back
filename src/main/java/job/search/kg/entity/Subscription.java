@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
 
@@ -43,14 +44,31 @@ public class Subscription {
     @JoinColumn(name = "granted_by_admin")
     private Admin grantedByAdmin;
 
+    /** Откуда подписка: оплата, баллы или выдана админом */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "source", length = 20)
+    private Source source;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    @UpdateTimestamp
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+
+    /** THREE_DAYS и ONE_WEEK больше не продаются — остаются для старых подписок и покупки за баллы */
     public enum PlanType {
         THREE_DAYS,
         ONE_WEEK,
         ONE_MONTH,
-        THREE_MONTHS
+        THREE_MONTHS,
+        SIX_MONTHS
+    }
+
+    public enum Source {
+        PAYMENT,
+        POINTS,
+        ADMIN
     }
 }

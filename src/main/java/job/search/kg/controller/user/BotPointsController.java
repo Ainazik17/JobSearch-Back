@@ -76,18 +76,25 @@ public class BotPointsController {
                 telegramId, request.getPointsAmount(), request.getServiceId());
 
         try {
-            pointsService.withdrawPointsToMoney(
+            var status = pointsService.withdrawPointsToMoney(
                     telegramId,
                     request.getPointsAmount(),
                     request.getServiceId(),
                     request.getRecipientPhone()
             );
 
+            if (status == job.search.kg.entity.Withdrawal.WithdrawalStatus.FAILED) {
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                        .body("Вывод не выполнен, баллы вернулись на баланс. Проверьте номер и попробуйте ещё раз.");
+            }
+            if (status == job.search.kg.entity.Withdrawal.WithdrawalStatus.REVIEW) {
+                return ResponseEntity.ok("Вывод отправлен на проверку. Обычно это занимает до 24 часов.");
+            }
             return ResponseEntity.ok(
                     "Запрос на вывод создан. Средства поступят в течение нескольких минут."
             );
 
-        } catch (IllegalArgumentException e) {
+        } catch (job.search.kg.exceptions.InsufficientBalanceException | IllegalArgumentException e) {
             log.warn("Invalid withdrawal amount: telegramId={}, error={}",
                     telegramId, e.getMessage());
             return ResponseEntity

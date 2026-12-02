@@ -206,6 +206,24 @@ public class WithdrawalService {
             String comment,
             Long pointsTransactionId
     ) throws Exception {
+        return createWithdrawal(telegramId, serviceId, recipientPhone, amount, comment, pointsTransactionId, null, List.of());
+    }
+
+    /**
+     * Создание вывода. Если reviewReasons не пуст, запись сохраняется в статусе REVIEW и в банк не отправляется:
+     * её отправит {@link #sendReviewed} после одобрения администратором.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public Withdrawal createWithdrawal(
+            Long telegramId,
+            String serviceId,
+            String recipientPhone,
+            BigDecimal amount,
+            String comment,
+            Long pointsTransactionId,
+            Integer pointsAmount,
+            List<String> reviewReasons
+    ) throws Exception {
 
         // 1. Находим конфигурацию банка
         BankConfig bank = BankConfig.findByServiceId(serviceId);
@@ -259,15 +277,44 @@ public class WithdrawalService {
                 .recipientName(recipientCheck.getName())
                 .amount(amount)
                 .pointsTransactionId(pointsTransactionId)
+                .pointsAmount(pointsAmount)
+                .comment(comment)
                 .accountId(finikConfig.getAccountId())
-                .status(Withdrawal.WithdrawalStatus.PENDING)
+                .status(reviewReasons == null || reviewReasons.isEmpty()
+                        ? Withdrawal.WithdrawalStatus.PENDING : Withdrawal.WithdrawalStatus.REVIEW)
+                .reviewReasons(reviewReasons == null || reviewReasons.isEmpty() ? null : String.join("; ", reviewReasons))
                 .createdAt(LocalDateTime.now())
                 .build();
 
         withdrawal = withdrawalRepository.save(withdrawal);
 
-        log.info("Withdrawal record created: id={}, transactionId={}, bank={}, amount={}",
-                withdrawal.getId(), transactionId, bank.getName(), amount);
+        log.info("Withdrawal record created: id={}, transactionId={}, bank={}, amount={}, status={}",
+                withdrawal.getId(), transactionId, bank.getName(), amount, withdrawal.getStatus());
+
+        if (withdrawal.getStatus() == Withdrawal.WithdrawalStatus.REVIEW) {
+            return withdrawal;
+        }
+        return send(withdrawal, bank, comment);
+    }
+
+    /** Отправка одобренного администратором вывода в банк. Вызывающий отвечает за статус REVIEW → PENDING. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public Withdrawal sendReviewed(Long withdrawalId) {
+        Withdrawal withdrawal = withdrawalRepository.findById(withdrawalId)
+                .orElseThrow(() -> new RuntimeException("Withdrawal not found"));
+        BankConfig bank = BankConfig.findByServiceId(withdrawal.getServiceId());
+        if (bank == null) {
+            withdrawal.setStatus(Withdrawal.WithdrawalStatus.FAILED);
+            withdrawal.setErrorMessage("Unknown bank service ID: " + withdrawal.getServiceId());
+            return withdrawalRepository.save(withdrawal);
+        }
+        return send(withdrawal, bank, withdrawal.getComment() != null ? withdrawal.getComment() : "Обмен баллов на деньги");
+    }
+
+    private Withdrawal send(Withdrawal withdrawal, BankConfig bank, String comment) {
+        String transactionId = withdrawal.getTransactionId();
+        String formattedPhone = withdrawal.getRecipientPhone();
+        BigDecimal amount = withdrawal.getAmount();
 
         try {
             // 8. Отправляем запрос на вывод
@@ -357,7 +404,7 @@ public class WithdrawalService {
     /**
      * Форматирование номера телефона
      */
-    private String formatPhoneNumber(String phone) {
+    public static String formatPhoneNumber(String phone) {
         String cleaned = phone.replaceAll("[^0-9]", "");
 
         if (cleaned.startsWith("996")) {

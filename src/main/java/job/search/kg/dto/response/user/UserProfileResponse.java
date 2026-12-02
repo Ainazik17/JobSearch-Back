@@ -9,6 +9,11 @@ public class UserProfileResponse {
     private String username;
     private String firstName;
     private String phone;
+    /** Всего баллов: выводимые + подарочные */
     private Integer balance;
+    /** Выводимые (реферальные) */
+    private Integer cashBalance;
+    /** Подарочные — только внутри WORK KG */
+    private Integer giftBalance;
     private String referralCode;
 }

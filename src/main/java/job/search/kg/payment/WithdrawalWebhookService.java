@@ -31,6 +31,7 @@ public class WithdrawalWebhookService {
     private final UserRepository userRepository;
     private final PointsTransactionRepository pointsTransactionRepository;
     private final TelegramService telegramService;
+    private final job.search.kg.service.user.BotPointsService pointsService;
 
     /**
      * Обработка webhook от Finik
@@ -56,7 +57,9 @@ public class WithdrawalWebhookService {
 
         // 2. Проверка идемпотентности - если уже обработан, пропускаем
         if (withdrawal.getStatus() == Withdrawal.WithdrawalStatus.SUCCEEDED ||
-                withdrawal.getStatus() == Withdrawal.WithdrawalStatus.FAILED) {
+                withdrawal.getStatus() == Withdrawal.WithdrawalStatus.FAILED ||
+                withdrawal.getStatus() == Withdrawal.WithdrawalStatus.REJECTED ||
+                withdrawal.getStatus() == Withdrawal.WithdrawalStatus.REVIEW) {
             log.info("Withdrawal {} already in final state: {}",
                     withdrawal.getId(), withdrawal.getStatus());
             return;
@@ -116,18 +119,12 @@ public class WithdrawalWebhookService {
                         .findById(withdrawal.getPointsTransactionId())
                         .orElse(null);
                 if (original != null) {
-                    int refundAmount = Math.abs(original.getAmount());
+                    // Возврат — в выводимый кошелёк, по текущему курсу из суммы в сомах
+                    // (вывод мог быть создан до перехода на курс 100 баллов = 10 сом)
+                    pointsService.refundWithdrawal(withdrawal, "Возврат баллов после неудачного вывода (webhook)");
+                    int refundAmount = withdrawal.getPointsAmount() != null ? withdrawal.getPointsAmount()
+                            : withdrawal.getAmount().multiply(java.math.BigDecimal.valueOf(job.search.kg.service.pro.ProPlans.POINTS_PER_SOM)).intValue();
                     User user = withdrawal.getUser();
-                    user.setBalance(user.getBalance() + refundAmount);
-                    userRepository.save(user);
-
-                    PointsTransaction refund = new PointsTransaction();
-                    refund.setUser(user);
-                    refund.setAmount(refundAmount);
-                    refund.setType(PointsTransaction.TransactionType.REFUND);
-                    refund.setDescription("Возврат баллов после неудачного вывода (webhook)");
-                    pointsTransactionRepository.save(refund);
-
                     log.info("Refunded {} points to user {} for failed withdrawal {}",
                             refundAmount, user.getTelegramId(), withdrawal.getId());
                 }

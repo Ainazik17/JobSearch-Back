@@ -80,6 +80,10 @@ public class AdminPointsService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
+        if (request.getNewBalance() == null || request.getNewBalance() < 0) {
+            throw new IllegalArgumentException("Баланс не может быть отрицательным");
+        }
+        // Корректируется выводимый (реферальный) баланс; подарочные баллы этим методом не меняются
         int oldBalance = user.getBalance();
         int difference = request.getNewBalance() - oldBalance;
 
@@ -91,6 +95,7 @@ public class AdminPointsService {
         transaction.setUser(user);
         transaction.setAmount(difference);
         transaction.setType(PointsTransaction.TransactionType.ADMIN_GRANT);
+        transaction.setWallet(PointsTransaction.Wallet.CASH);
         transaction.setDescription(request.getReason() != null ? request.getReason() : "Корректировка администратором");
         transactionRepository.save(transaction);
 

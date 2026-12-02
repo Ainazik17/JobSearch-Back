@@ -8,8 +8,13 @@ import java.time.LocalDateTime;
 @Data
 public class SubscriptionStatusResponse {
     private Boolean hasActiveSubscription;
+    /** FREE или PRO */
+    private String status;
     private Subscription.PlanType planType;
+    private String planTitle;
+    private Subscription.Source source;
     private LocalDateTime startDate;
     private LocalDateTime endDate;
     private Long daysLeft;
+    private Long hoursLeft;
 }
