@@ -76,10 +76,8 @@ public class FinikPaymentService {
 
         // ✅ Теперь логируем:
         log.info("=== FINIK REQUEST DEBUG ===");
-        log.info("API Key: {}", config.getApiKey());
         log.info("Account ID: {}", config.getAccountId());
         log.info("Timestamp: {}", timestamp);
-        log.info("Signature: {}", signature);
         log.info("Request URL: {}", url);
         log.info("Request Body: {}", jsonBody);
         log.info("Host header: {}", uri.getHost());

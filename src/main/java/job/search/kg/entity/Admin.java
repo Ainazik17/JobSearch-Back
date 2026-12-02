@@ -46,6 +46,7 @@ public class Admin {
     private LocalDateTime lastLogin;
 
     public enum AdminRole {
-        ADMIN
+        ADMIN,
+        SUPPORT  // оператор техподдержки: только раздел обращений
     }
 }

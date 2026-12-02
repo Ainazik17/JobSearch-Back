@@ -100,6 +100,17 @@ claude:
   api-key: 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
   model: claude-haiku-4-5-20251001
 
+# Техподдержка
+support:
+  telegram-username: ${SUPPORT_TG_USERNAME:}      # ник поддержки в Telegram (запасной контакт в Mini App), без @
+  operators-chat-id: ${SUPPORT_CHAT_ID:}          # чат/группа операторов для уведомлений о новых обращениях
+  work-hours:
+    start: ${SUPPORT_WORK_START:9}
+    end: ${SUPPORT_WORK_END:21}
+  sla:
+    first-response-minutes: 30
+    resolve-hours: 24
+
 # Бонусная система: удержание реферальных баллов и правила ручной проверки выводов
 bonus:
   referral:

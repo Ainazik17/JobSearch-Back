@@ -56,6 +56,16 @@ public class MinioStorageService {
     }
 
     /**
+     * Вложение к обращению в техподдержку (каталог support/{userId}/). Хранилище приватное —
+     * возвращаем ключ, ссылку выдаём временную только участникам обращения.
+     */
+    public String uploadSupportFile(MultipartFile file, Long userId, String extension) throws Exception {
+        String fileName = "support/" + userId + "/" + UUID.randomUUID() + extension;
+        uploadFile(file, fileName);
+        return fileName;
+    }
+
+    /**
      * Фото компании: обложка и лента (каталог companies/{id}/)
      */
     public String uploadCompanyFile(MultipartFile file, Long companyId) throws Exception {

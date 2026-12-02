@@ -28,7 +28,7 @@ public class BoostService {
 
     // Стоимость буста
     private static final int BOOST_COST_SOMS = 20;      // 20 сом за день
-    private static final int BOOST_COST_POINTS = 200;   // 200 баллов = 20 сом за день
+    private static final int BOOST_COST_POINTS = 100;   // 100 баллов = 10 сом за 24 часа
     private static final int BOOST_DURATION_HOURS = 24; // 24 часа
     private final VacancyRepository vacancyRepository;
     private final ResumeRepository resumeRepository;

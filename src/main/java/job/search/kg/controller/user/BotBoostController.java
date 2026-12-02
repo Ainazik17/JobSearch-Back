@@ -17,7 +17,7 @@ public class BotBoostController {
 
     @Operation(
             summary = "Поднять вакансию за баллы",
-            description = "Стоимость: 200 баллов за 24 часа. Вакансия будет отображаться в топе результатов поиска."
+            description = "Стоимость: 100 баллов за 24 часа. Вакансия будет отображаться в топе результатов поиска."
     )
     @PostMapping("/vacancies/{vacancyId}/points")
     public ResponseEntity<VacancyBoost> boostVacancyWithPoints(
@@ -41,7 +41,7 @@ public class BotBoostController {
 
     @Operation(
             summary = "Поднять резюме за баллы",
-            description = "Стоимость: 200 баллов за 24 часа. Резюме будет отображаться в топе результатов поиска."
+            description = "Стоимость: 100 баллов за 24 часа. Резюме будет отображаться в топе результатов поиска."
     )
     @PostMapping("/resumes/{resumeId}/points")
     public ResponseEntity<ResumeBoost> boostResumeWithPoints(

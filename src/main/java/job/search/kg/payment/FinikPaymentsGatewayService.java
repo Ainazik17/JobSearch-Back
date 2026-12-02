@@ -163,9 +163,6 @@ public class FinikPaymentsGatewayService {
         HttpEntity<String> entity = new HttpEntity<>(jsonBody, httpHeaders);
         log.info("URL: {}", uri);
         log.info("Timestamp: {}", timestamp);
-        log.info("API Key: {}", config.getApiKey());
-        log.info("Signature: {}", signature);
-        log.info("Payload: {}", entity);
         log.info("========================");
         try {
             ResponseEntity<GetServicesResponse> response = restTemplate.exchange(
