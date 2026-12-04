@@ -47,6 +47,7 @@ public class BotResumeService {
     private final MinioStorageService minioStorageService;
     private final FreeAccessTrackingRepository freeAccessTrackingRepository;
     private final ResumeNotificationService resumeNotificationService;
+    private final job.search.kg.service.moderation.OwnerGuard ownerGuard;
     @Autowired
     @Qualifier("mediaUploadExecutor")
     private Executor mediaUploadExecutor;
@@ -81,6 +82,7 @@ public class BotResumeService {
     public Resume createResume(Long telegramId, CreateResumeRequest request) {
         User user = userRepository.findByTelegramId(telegramId)
                 .orElseThrow(() -> new ResourceNotFoundException("Пользователь не найден"));
+        job.search.kg.service.moderation.OwnerGuard.requireNotBanned(user);
 
         City city = cityRepository.findById(request.getCityId())
                 .orElseThrow(() -> new ResourceNotFoundException("Город не найден"));
@@ -131,8 +133,28 @@ public class BotResumeService {
             throw new AccessDeniedException("Доступ запрещён");
         }
 
-        resume.setIsActive(isActive);
+        applyActive(resume, isActive);
         return resumeRepository.save(resume);
+    }
+
+    /**
+     * Владелец включает / выключает анкету. Заблокированную модератором включить нельзя;
+     * после «на исправление» анкета уходит на повторную проверку и в ленту попадает после неё.
+     */
+    private void applyActive(Resume resume, Boolean isActive) {
+        if (Boolean.TRUE.equals(isActive) && !Boolean.TRUE.equals(resume.getIsActive())) {
+            job.search.kg.service.moderation.OwnerGuard.requireNotBanned(resume.getUser());
+            Resume.ModerationStatus st = resume.getModerationStatus();
+            if (st == Resume.ModerationStatus.BLOCKED) throw job.search.kg.service.moderation.OwnerGuard.blocked("анкета");
+            if (st == Resume.ModerationStatus.REJECTED || st == Resume.ModerationStatus.PENDING_REVIEW
+                    || (st == Resume.ModerationStatus.ARCHIVED && resume.getModerationComment() != null)) {
+                resume.setModerationStatus(Resume.ModerationStatus.PENDING_REVIEW);
+                resume.setIsActive(false);
+                ownerGuard.resubmitted(resume.getUser(), "Анкета «" + resume.getName() + "» отправлена");
+                return;
+            }
+        }
+        resume.setIsActive(isActive);
     }
 
     @Transactional
@@ -206,7 +228,7 @@ public class BotResumeService {
             resume.setDescription(request.getDescription());
         }
         if (request.getIsActive() != null) {
-            resume.setIsActive(request.getIsActive());
+            applyActive(resume, request.getIsActive());
         }
         if (request.getPhone() != null) {
             resume.setPhone(request.getPhone());

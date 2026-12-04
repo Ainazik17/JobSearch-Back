@@ -60,6 +60,55 @@ public class Vacancy {
     @Column(name = "is_active", nullable = false)
     private Boolean isActive = true;
 
+    /** Жизненный цикл (админка): опубликована = видна в приложении и боте (is_active = true) */
+    public enum ModerationStatus { DRAFT, PENDING_REVIEW, PUBLISHED, PAUSED, EXPIRED, ARCHIVED, REJECTED, BLOCKED }
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "moderation_status", nullable = false, length = 20)
+    private ModerationStatus moderationStatus = ModerationStatus.PUBLISHED;
+
+    @Column(name = "moderation_comment", length = 500)
+    private String moderationComment;
+
+    @Column(name = "district")
+    private String district;
+
+    /** Сколько сотрудников нужно */
+    @Column(name = "headcount")
+    private Integer headcount;
+
+    @Column(name = "salary_from")
+    private Integer salaryFrom;
+
+    @Column(name = "salary_to")
+    private Integer salaryTo;
+
+    @Column(name = "requirements", columnDefinition = "text")
+    private String requirements;
+
+    @Column(name = "duties", columnDefinition = "text")
+    private String duties;
+
+    /** «Дополнительная информация» из формы оператора; description = она + обязанности + требования (для приложения и бота) */
+    @Column(name = "additional_info", columnDefinition = "text")
+    private String additionalInfo;
+
+    @Column(name = "created_by_admin_id")
+    private Long createdByAdminId;
+
+    @Column(name = "consent_method", length = 20)
+    private String consentMethod;
+
+    @Column(name = "consent_confirmed_at")
+    private LocalDateTime consentConfirmedAt;
+
+    @Column(name = "published_at")
+    private LocalDateTime publishedAt;
+
+    /** До какого числа опубликована; null — без срока (вакансии, созданные самими пользователями) */
+    @Column(name = "expires_at")
+    private LocalDateTime expiresAt;
+
     @Column(name = "min_age")
     private Integer minAge;
 

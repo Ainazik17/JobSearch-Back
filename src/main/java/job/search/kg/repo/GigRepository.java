@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface GigRepository extends JpaRepository<Gig, Long> {
+public interface GigRepository extends JpaRepository<Gig, Long>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<Gig> {
 
     /** Лента «Сегодня и завтра»: активные задания с датой не раньше from, сначала срочные, потом по дате */
     @Query("""
@@ -34,6 +34,17 @@ public interface GigRepository extends JpaRepository<Gig, Long> {
     List<Gig> findSince(@Param("since") java.time.LocalDateTime since);
 
     @org.springframework.data.jpa.repository.Modifying
-    @Query("UPDATE Gig g SET g.isActive = false WHERE g.isActive = true AND g.workDate < :today")
+    @Query("""
+        UPDATE Gig g SET g.isActive = false, g.status = job.search.kg.entity.Gig.Status.ARCHIVED
+        WHERE g.isActive = true AND g.workDate < :today
+    """)
     int deactivateBefore(@Param("today") LocalDate today);
+
+    java.util.List<job.search.kg.entity.Gig> findByUser(job.search.kg.entity.User user);
+
+    // ---------- Модерация ----------
+    List<Gig> findByStatusOrderByCreatedAtAsc(Gig.Status status);
+
+    List<Gig> findByIsActiveTrue();
+
 }

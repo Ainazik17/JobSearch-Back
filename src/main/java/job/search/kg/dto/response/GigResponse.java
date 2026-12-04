@@ -39,4 +39,13 @@ public class GigResponse {
      *  Нет username — кнопка Telegram шлёт автору сообщение через бота (POST .../{id}/contact) */
     private Boolean hasPhone;
     private Boolean hasTelegram;
+    /** Категория из ТЗ: код и название («Уборка»); у старых заданий — null */
+    private String category;
+    private String categoryTitle;
+    private String description;
+    private String district;
+    private String requirements;
+    private java.util.List<String> photos;
+    /** ACTIVE / HAS_RESPONSES / EXECUTOR_CHOSEN / … */
+    private String status;
 }

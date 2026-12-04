@@ -59,6 +59,35 @@ public class Resume {
     @Column(name = "is_active", nullable = false)
     private Boolean isActive = true;
 
+    /** Жизненный цикл (админка): опубликована = видна в приложении и боте (is_active = true) */
+    public enum ModerationStatus { DRAFT, PENDING_REVIEW, PUBLISHED, PAUSED, ARCHIVED, REJECTED, BLOCKED }
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "moderation_status", nullable = false, length = 20)
+    private ModerationStatus moderationStatus = ModerationStatus.PUBLISHED;
+
+    @Column(name = "moderation_comment", length = 500)
+    private String moderationComment;
+
+    @Column(name = "education")
+    private String education;
+
+    @Column(name = "desired_salary", length = 100)
+    private String desiredSalary;
+
+    @Column(name = "work_schedule")
+    private String workSchedule;
+
+    @Column(name = "created_by_admin_id")
+    private Long createdByAdminId;
+
+    /** Как получено согласие человека, если анкету создал оператор: CALL, IN_PERSON, MESSAGE */
+    @Column(name = "consent_method", length = 20)
+    private String consentMethod;
+
+    @Column(name = "consent_confirmed_at")
+    private LocalDateTime consentConfirmedAt;
+
     private String phone;
 
     @CreationTimestamp

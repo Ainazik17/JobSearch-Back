@@ -30,7 +30,7 @@ import java.util.List;
  *  - GIFT (users.gift_balance) — подарочные: бонус за PRO, регистрация, задания и т.д. Только внутри WORK KG.
  * Внутренние покупки (поднятие, подписка за баллы) сначала тратят подарочные, потом выводимые.
  * Вывод на карту — только из CASH; это же закреплено ограничением в БД (WITHDRAWAL ⇒ wallet = CASH).
- * Реферальные баллы последних {@code holdDays} дней на удержании: их нельзя вывести, пока возможен возврат платежа.
+ * Реферальные баллы последних {@code holdDays()} дней на удержании: их нельзя вывести, пока возможен возврат платежа.
  */
 @Service
 @RequiredArgsConstructor
@@ -171,7 +171,7 @@ public class BotPointsService {
         response.setGiftBalance(user.getGiftBalance());
         response.setHeldPoints(held);
         response.setWithdrawablePoints(Math.max(0, user.getBalance() - held));
-        response.setHoldDays(holdDays);
+        response.setHoldDays(holdDays());
         response.setPointsPerSom(POINTS_PER_SOM);
         response.setTransactions(transactions);
         return response;
@@ -244,7 +244,7 @@ public class BotPointsService {
                 if (held > 0) {
                     throw new InsufficientBalanceException(String.format(
                             "Доступно к выводу %d баллов. Ещё %d реферальных баллов станут доступны в течение %d дней после оплаты друга",
-                            withdrawable, held, holdDays));
+                            withdrawable, held, holdDays()));
                 }
                 throw new InsufficientBalanceException("Недостаточно баллов для вывода средств");
             }
@@ -306,14 +306,14 @@ public class BotPointsService {
                 .cashBalance(user.getBalance())
                 .giftBalance(user.getGiftBalance())
                 .heldPoints(held)
-                .holdDays(holdDays)
+                .holdDays(holdDays())
                 .build();
     }
 
-    /** Реферальные баллы, начисленные за последние holdDays дней (но не больше выводимого баланса) */
+    /** Реферальные баллы, начисленные за последние holdDays() дней (но не больше выводимого баланса) */
     public int heldReferralPoints(User user) {
-        if (holdDays <= 0) return 0;
-        Integer recent = transactionRepository.sumReferralSince(user, LocalDateTime.now().minusDays(holdDays));
+        if (holdDays() <= 0) return 0;
+        Integer recent = transactionRepository.sumReferralSince(user, LocalDateTime.now().minusDays(holdDays()));
         return Math.max(0, Math.min(user.getBalance(), recent == null ? 0 : recent));
     }
 
@@ -393,5 +393,14 @@ public class BotPointsService {
                     amount
             );
         };
+    }
+
+    // ---------- Настройки (раздел «Настройки» админки; без них — значения из конфигурации) ----------
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private job.search.kg.service.settings.AppSettings appSettings;
+
+    private int holdDays() {
+        return appSettings == null ? holdDays : appSettings.getInt("bonus.referral.hold-days");
     }
 }

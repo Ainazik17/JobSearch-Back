@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 public class AdminSubscriptionController {
 
     private final AdminSubscriptionService adminSubscriptionService;
+    private final job.search.kg.service.staff.AuditService audit;
 
     @GetMapping
     public ResponseEntity<Page<Subscription>> getAllSubscriptions(Pageable pageable) {
@@ -32,12 +33,16 @@ public class AdminSubscriptionController {
             Authentication authentication) {
         String adminEmail = authentication.getName();
         Subscription subscription = adminSubscriptionService.grantSubscription(request, adminEmail);
+        audit.record(adminEmail, "FINANCE_PRO_GRANT", "SUBSCRIPTION", subscription.getId(), "PRO " + request.getPlanType() + " для "
+                + (request.getTelegramId() != null ? "tg " + request.getTelegramId() : "@" + request.getUsername())
+                + (request.getReason() != null ? " (" + request.getReason() + ")" : ""), null);
         return ResponseEntity.status(HttpStatus.CREATED).body(subscription);
     }
 
     @PutMapping("/{id}/deactivate")
     public ResponseEntity<Void> deactivateSubscription(@PathVariable Long id, Authentication authentication) {
         adminSubscriptionService.deactivateSubscription(id, authentication.getName());
+        audit.record(authentication.getName(), "FINANCE_PRO_DEACTIVATE", "SUBSCRIPTION", id, "Подписка отключена", null);
         return ResponseEntity.ok().build();
     }
 }

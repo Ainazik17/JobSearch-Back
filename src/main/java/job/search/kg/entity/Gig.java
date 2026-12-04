@@ -82,5 +82,52 @@ public class Gig {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
+    // ---------- Админка (ТЗ, п. 6) ----------
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "category", length = 30)
+    private Category category;
+
+    @Column(name = "description", columnDefinition = "TEXT")
+    private String description;
+
+    @Column(name = "district")
+    private String district;
+
+    @Column(name = "requirements", columnDefinition = "TEXT")
+    private String requirements;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 20)
+    private Status status = Status.ACTIVE;
+
+    @Column(name = "status_comment", length = 500)
+    private String statusComment;
+
+    @Column(name = "created_by_admin_id")
+    private Long createdByAdminId;
+
+    @Column(name = "consent_method", length = 20)
+    private String consentMethod;
+
+    @Column(name = "consent_confirmed_at")
+    private LocalDateTime consentConfirmedAt;
+
     public enum PayUnit { TOTAL, HOUR, SHIFT }
+
+    /** Категории из ТЗ (п. 6) */
+    public enum Category { LOADERS, CONSTRUCTION, CLEANING, COURIER, REPAIR, HOUSEHOLD, PROMO, EVENTS, AGRO, DRIVERS, ONLINE, OTHER }
+
+    /**
+     * NEW — новое (черновик оператора), PENDING_REVIEW — ждёт проверки старшего, ACTIVE — в ленте,
+     * HAS_RESPONSES — в ленте, с ним уже связывались, EXECUTOR_CHOSEN / IN_PROGRESS / DONE / CANCELLED / ARCHIVED — снято с ленты,
+     * REJECTED — возвращено на исправление, BLOCKED — заблокировано модератором.
+     */
+    public enum Status {
+        NEW, PENDING_REVIEW, ACTIVE, HAS_RESPONSES, EXECUTOR_CHOSEN, IN_PROGRESS, DONE, CANCELLED, ARCHIVED, REJECTED, BLOCKED;
+
+        public boolean visible() {
+            return this == ACTIVE || this == HAS_RESPONSES;
+        }
+    }
 }

@@ -79,7 +79,7 @@ public class SupportService {
     @Transactional(readOnly = true)
     public SupportInfo info(Long telegramId) {
         User user = user(telegramId);
-        String tg = telegramUsername == null ? "" : telegramUsername.replaceFirst("^@", "").trim();
+        String tg = telegramUsername() == null ? "" : telegramUsername().replaceFirst("^@", "").trim();
         return new SupportInfo(new ArrayList<>(CATEGORIES.values()), tg.isEmpty() ? null : tg,
                 "Отвечаем в течение 30 минут в рабочее время, обычные вопросы решаем за 24 часа",
                 (int) ticketRepository.countByUserAndUnreadForUserTrue(user));
@@ -350,5 +350,14 @@ public class SupportService {
     static String fullName(User u) {
         String n = (Objects.toString(u.getFirstName(), "") + " " + Objects.toString(u.getLastName(), "")).trim();
         return n.isEmpty() ? null : n;
+    }
+
+    // ---------- Настройки (раздел «Настройки» админки; без них — значения из конфигурации) ----------
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private job.search.kg.service.settings.AppSettings appSettings;
+
+    private String telegramUsername() {
+        return appSettings == null ? telegramUsername : appSettings.getText("support.telegram-username");
     }
 }

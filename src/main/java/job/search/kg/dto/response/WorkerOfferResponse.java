@@ -30,4 +30,17 @@ public class WorkerOfferResponse {
      *  Нет username — кнопка Telegram шлёт автору сообщение через бота (POST .../{id}/contact) */
     private Boolean hasPhone;
     private Boolean hasTelegram;
+    /** Название услуги и категория из ТЗ; у карточек, заполненных в приложении, — null */
+    private String title;
+    private String category;
+    private String categoryTitle;
+    private String experience;
+    private String scheduleNote;
+    /** price == null → «Договорная» */
+    private Boolean priceNegotiable;
+    private List<String> photos;
+    /** Рейтинг по подтверждённым работам (оценки заказчиков) */
+    private Double rating;
+    private Integer reviewsCount;
+    private String status;
 }

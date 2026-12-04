@@ -56,6 +56,33 @@ public class Company {
     @Column(nullable = false)
     private Boolean verified = false;
 
+    public enum Status { ACTIVE, PENDING_REVIEW, BLOCKED, ARCHIVED }
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 20)
+    private Status status = Status.ACTIVE;
+
+    @Column(name = "status_comment", length = 500)
+    private String statusComment;
+
+    @Column(name = "contact_name")
+    private String contactName;
+
+    @Column(name = "contact_phone", length = 20)
+    private String contactPhone;
+
+    @Column(name = "address", length = 500)
+    private String address;
+
+    @Column(name = "created_by_admin_id")
+    private Long createdByAdminId;
+
+    @Column(name = "consent_method", length = 20)
+    private String consentMethod;
+
+    @Column(name = "consent_confirmed_at")
+    private LocalDateTime consentConfirmedAt;
+
     @Column(name = "hired_count", nullable = false)
     private Integer hiredCount = 0;
 

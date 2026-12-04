@@ -33,6 +33,7 @@ public class AdminProController {
 
     private final AdminProService service;
     private final job.search.kg.service.admin.AdminBonusService bonusService;
+    private final job.search.kg.service.staff.AuditService audit;
 
     @GetMapping("/stats")
     @Operation(summary = "Воронка, выручка, продажи по тарифам, продления, бонусы")
@@ -83,6 +84,9 @@ public class AdminProController {
     @Operation(summary = "Выдать / продлить PRO вручную (дни добавляются к остатку)")
     public ResponseEntity<Map<String, Object>> grant(@RequestBody ProGrantRequest request, Authentication auth) {
         Subscription s = service.grant(request, auth.getName());
+        audit.record(auth.getName(), "FINANCE_PRO_GRANT", "SUBSCRIPTION", s.getId(),
+                "PRO " + s.getPlanType() + " до " + s.getEndDate() + " для " + (request.getTelegramId() != null ? "tg " + request.getTelegramId() : "@" + request.getUsername())
+                        + (request.getDays() != null ? ", +" + request.getDays() + " дн." : "") + (request.getReason() != null ? " (" + request.getReason() + ")" : ""), null);
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
                 "subscriptionId", s.getId(), "endDate", s.getEndDate(), "planType", s.getPlanType()));
     }
@@ -92,6 +96,8 @@ public class AdminProController {
     public ResponseEntity<Void> deactivate(@PathVariable Long id, @RequestBody(required = false) ProDeactivateRequest request,
                                            Authentication auth) {
         service.deactivate(id, request != null ? request.getReason() : null, auth.getName());
+        audit.record(auth.getName(), "FINANCE_PRO_DEACTIVATE", "SUBSCRIPTION", id,
+                "Подписка отключена" + (request != null && request.getReason() != null ? ": " + request.getReason() : ""), null);
         return ResponseEntity.ok().build();
     }
 
@@ -116,21 +122,31 @@ public class AdminProController {
     @PostMapping("/withdrawals/{id}/approve")
     @Operation(summary = "Одобрить вывод на проверке и отправить в банк")
     public job.search.kg.dto.response.admin.bonus.AdminBonusDtos.ReviewRow approveWithdrawal(@PathVariable Long id, Authentication auth) {
-        return bonusService.approve(id, auth.getName());
+        var r = bonusService.approve(id, auth.getName());
+        audit.record(auth.getName(), "FINANCE_WITHDRAWAL_APPROVE", "WITHDRAWAL", id,
+                "Вывод " + r.amountSom() + " сом одобрен, статус банка: " + r.status(), null);
+        return r;
     }
 
     @PostMapping("/withdrawals/{id}/reject")
     @Operation(summary = "Отклонить вывод на проверке, баллы вернуть")
     public job.search.kg.dto.response.admin.bonus.AdminBonusDtos.ReviewRow rejectWithdrawal(
             @PathVariable Long id, @RequestBody(required = false) ProDeactivateRequest request, Authentication auth) {
-        return bonusService.reject(id, request != null ? request.getReason() : null, auth.getName());
+        var r = bonusService.reject(id, request != null ? request.getReason() : null, auth.getName());
+        audit.record(auth.getName(), "FINANCE_WITHDRAWAL_REJECT", "WITHDRAWAL", id,
+                "Вывод " + r.amountSom() + " сом отклонён, баллы возвращены" + (request != null && request.getReason() != null ? ": " + request.getReason() : ""), null);
+        return r;
     }
 
     @PostMapping("/payments/{paymentId}/refund")
     @Operation(summary = "Возврат платежа: списать бонус и реферальные 10%, уменьшить срок PRO. Деньги возвращаются в кабинете Finik")
     public job.search.kg.dto.response.admin.bonus.AdminBonusDtos.RefundResponse refund(
             @PathVariable String paymentId, @RequestBody ProDeactivateRequest request, Authentication auth) {
-        return bonusService.refund(paymentId, request.getReason(), auth.getName());
+        var r = bonusService.refund(paymentId, request.getReason(), auth.getName());
+        audit.record(auth.getName(), "FINANCE_REFUND", "PAYMENT", null,
+                "Возврат платежа " + paymentId + ": " + request.getReason() + " · списано бонуса " + r.bonusClawedBack()
+                        + ", реферальных " + r.referralClawedBack() + (r.shortfall() > 0 ? ", не хватило " + r.shortfall() : ""), null);
+        return r;
     }
 
     @PostMapping("/users/{telegramId}/referral-block")
@@ -140,13 +156,17 @@ public class AdminProController {
                                               @RequestBody(required = false) ProDeactivateRequest request,
                                               Authentication auth) {
         bonusService.setReferralBlocked(telegramId, blocked, request != null ? request.getReason() : null, auth.getName());
+        audit.record(auth.getName(), blocked ? "FINANCE_REFERRAL_BLOCK" : "FINANCE_REFERRAL_UNBLOCK", "USER", telegramId,
+                (blocked ? "Реферальные начисления запрещены" : "Реферальные начисления разрешены") + " для tg " + telegramId
+                        + (request != null && request.getReason() != null ? ": " + request.getReason() : ""), null);
         return ResponseEntity.ok().build();
     }
 
     @GetMapping("/export/subscriptions.csv")
     public ResponseEntity<byte[]> exportSubscriptions(
             @RequestParam(defaultValue = "ALL") AdminProService.SubStatus status,
-            @RequestParam(required = false) Subscription.PlanType planType) {
+            @RequestParam(required = false) Subscription.PlanType planType, Authentication auth) {
+        audit.record(auth.getName(), "EXPORT", "SUBSCRIPTION", null, "Выгрузка подписок (CSV): " + status + (planType != null ? ", " + planType : ""), null);
         return csv("pro-subscriptions.csv", service.subscriptionsCsv(status, planType));
     }
 
@@ -155,7 +175,9 @@ public class AdminProController {
             @RequestParam(required = false) Payment.PaymentStatus status,
             @RequestParam(required = false) Subscription.PlanType planType,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to) {
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to, Authentication auth) {
+        audit.record(auth.getName(), "EXPORT", "PAYMENT", null, "Выгрузка платежей (CSV)" + (from != null ? " с " + from.toLocalDate() : "")
+                + (to != null ? " по " + to.toLocalDate() : ""), null);
         return csv("pro-payments.csv", service.paymentsCsv(status, planType, from, to));
     }
 

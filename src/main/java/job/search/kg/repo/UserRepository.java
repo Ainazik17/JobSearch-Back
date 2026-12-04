@@ -52,4 +52,24 @@ public interface UserRepository extends JpaRepository<User, Long> {
     boolean existsByPhone(String phone);
 
     Optional<User> findByUsername(String username);
+
+    /** Предварительные пользователи с этим номером, ещё не перенесённые на настоящий аккаунт */
+    @org.springframework.data.jpa.repository.Query("SELECT u FROM User u WHERE u.phone = :phone AND u.telegramId <= -7000000000000000000 " +
+            "AND u.mergedIntoUserId IS NULL")
+    List<User> findPlaceholdersByPhone(@org.springframework.data.repository.query.Param("phone") String phone);
+
+    /** Поиск человека для оператора: имя, @ник, телефон, Telegram ID */
+    @org.springframework.data.jpa.repository.Query("SELECT u FROM User u WHERE u.mergedIntoUserId IS NULL AND (" +
+            "LOWER(CONCAT(COALESCE(u.firstName,''), ' ', COALESCE(u.lastName,''))) LIKE :like OR LOWER(COALESCE(u.username,'')) LIKE :like " +
+            "OR (:digits <> '' AND u.phone LIKE CONCAT('%', :digits, '%')) OR u.telegramId = :tg) ORDER BY u.createdAt DESC")
+    List<User> searchPeople(@org.springframework.data.repository.query.Param("like") String like,
+                            @org.springframework.data.repository.query.Param("digits") String digits,
+                            @org.springframework.data.repository.query.Param("tg") Long tg,
+                            org.springframework.data.domain.Pageable pageable);
+
+    /** Люди с этим номером в любом формате записи (цифры совпадают) */
+    @org.springframework.data.jpa.repository.Query(value = "SELECT * FROM users WHERE merged_into_user_id IS NULL AND " +
+            "regexp_replace(COALESCE(phone,''), '\\D', '', 'g') = :digits ORDER BY (telegram_id > -7000000000000000000) DESC, id LIMIT 5",
+            nativeQuery = true)
+    List<User> findByPhoneDigits(@org.springframework.data.repository.query.Param("digits") String digits);
 }

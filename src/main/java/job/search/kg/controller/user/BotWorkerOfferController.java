@@ -49,6 +49,14 @@ public class BotWorkerOfferController {
         return java.util.Map.of("sent", offerService.contactAuthor(id, telegramId));
     }
 
+    /** Заявка: человек нажал «Позвонить / WhatsApp / Telegram» (channel = PHONE / WHATSAPP / TELEGRAM) */
+    @PostMapping("/{id}/contacted")
+    public ResponseEntity<Void> contacted(@PathVariable Long id, @RequestParam Long telegramId,
+                                          @RequestParam job.search.kg.entity.ListingContact.Channel channel) {
+        offerService.contacted(id, telegramId, channel);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/{id}")
     public WorkerOfferResponse get(@PathVariable Long id, @RequestParam Long telegramId) {
         return offerService.get(id, telegramId);

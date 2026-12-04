@@ -42,6 +42,28 @@ public class User {
     private Language language = Language.RU;
 
     /** Выводимые баллы (реферальные 10% и всё, что было до разделения кошельков). Можно вывести на карту. */
+    /**
+     * Предварительный пользователь: анкету / компанию создал оператор, человек ещё не заходил в бот.
+     * telegram_id у него — заведомо несуществующий отрицательный (Telegram таких чатов не выдаёт),
+     * сообщения ему не отправляются. Когда человек зайдёт в бот с тем же номером — всё переносится на его аккаунт.
+     */
+    public static final long PLACEHOLDER_TELEGRAM_BASE = -8_000_000_000_000_000_000L;
+
+    public static boolean isPlaceholderTelegramId(Long telegramId) {
+        return telegramId != null && telegramId <= -7_000_000_000_000_000_000L;
+    }
+
+    public boolean isPlaceholder() {
+        return isPlaceholderTelegramId(telegramId);
+    }
+
+    @Column(name = "created_by_admin_id")
+    private Long createdByAdminId;
+
+    /** Предварительный пользователь, уже перенесённый на настоящий аккаунт */
+    @Column(name = "merged_into_user_id")
+    private Long mergedIntoUserId;
+
     @Column(name = "balance", nullable = false)
     private Integer balance = 0;
 
@@ -66,6 +88,13 @@ public class User {
 
     @Column(name = "is_banned", nullable = false)
     private Boolean isBanned = false;
+
+    /** Временная блокировка модератором: снимается автоматически */
+    @Column(name = "banned_until")
+    private java.time.LocalDateTime bannedUntil;
+
+    @Column(name = "ban_reason", length = 500)
+    private String banReason;
 
     // Настройки уведомлений (Профиль → Уведомления)
     @Column(name = "notify_vacancies", nullable = false)

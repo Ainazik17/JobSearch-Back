@@ -43,6 +43,7 @@ public class BotVacancyService {
     private final MinioStorageService minioStorageService;
     private final VacancyNotificationService notificationService;
     private final FreeAccessTrackingRepository freeAccessTrackingRepository;
+    private final job.search.kg.service.moderation.OwnerGuard ownerGuard;
     @Autowired
     @Qualifier("mediaUploadExecutor")
     private Executor mediaUploadExecutor;
@@ -82,6 +83,19 @@ public class BotVacancyService {
             throw new AccessDeniedException("Доступ запрещён");
         }
 
+        if (Boolean.TRUE.equals(isActive)) {
+            job.search.kg.service.moderation.OwnerGuard.requireNotBanned(vacancy.getUser());
+            Vacancy.ModerationStatus st = vacancy.getModerationStatus();
+            if (st == Vacancy.ModerationStatus.BLOCKED) throw job.search.kg.service.moderation.OwnerGuard.blocked("вакансия");
+            // после «на исправление» / отклонения модератором — снова на проверку, в ленту только после неё
+            if (st == Vacancy.ModerationStatus.REJECTED || st == Vacancy.ModerationStatus.PENDING_REVIEW
+                    || (st == Vacancy.ModerationStatus.ARCHIVED && vacancy.getModerationComment() != null)) {
+                vacancy.setModerationStatus(Vacancy.ModerationStatus.PENDING_REVIEW);
+                vacancy.setIsActive(false);
+                ownerGuard.resubmitted(vacancy.getUser(), "Вакансия «" + vacancy.getTitle() + "» отправлена");
+                return vacancyRepository.save(vacancy);
+            }
+        }
         vacancy.setIsActive(isActive);
         return vacancyRepository.save(vacancy);
     }
@@ -90,6 +104,7 @@ public class BotVacancyService {
     public Vacancy createVacancy(Long telegramId, CreateVacancyRequest request) {
         User user = userRepository.findByTelegramId(telegramId)
                 .orElseThrow(() -> new ResourceNotFoundException("Пользователь не найден"));
+        job.search.kg.service.moderation.OwnerGuard.requireNotBanned(user);
 
         City city = cityRepository.findById(request.getCityId())
                 .orElseThrow(() -> new ResourceNotFoundException("Город не найденd"));

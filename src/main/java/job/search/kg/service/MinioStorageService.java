@@ -83,6 +83,26 @@ public class MinioStorageService {
         return fileName;
     }
 
+    /**
+     * Фото разового задания или услуги (каталог listings/{gig|service}/{id}/)
+     * @return ключ объекта (не URL): ссылку выдаём presigned
+     */
+    public String uploadListingFile(MultipartFile file, String kind, Long listingId) throws Exception {
+        String fileName = "listings/" + kind + "/" + generateFileName(file.getOriginalFilename(), listingId);
+        uploadFile(file, fileName);
+        return fileName;
+    }
+
+    /** Удалить объект по ключу из основного бакета (ошибку только логируем) */
+    public void deleteObjectQuietly(String key) {
+        if (key == null || key.isBlank() || key.startsWith("http")) return;
+        try {
+            deleteFile(bucket, key);
+        } catch (Exception e) {
+            log.warn("Could not delete object {}: {}", key, e.getMessage());
+        }
+    }
+
     /** Presigned-ссылка на нужный срок: длинной серии часа может не хватить на перемотку */
     public String resolveUrl(String value, int hours) {
         if (value == null || value.isBlank()) return null;

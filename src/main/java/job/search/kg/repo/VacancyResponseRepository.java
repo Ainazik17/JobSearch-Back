@@ -11,4 +11,7 @@ public interface VacancyResponseRepository extends JpaRepository<VacancyResponse
     boolean existsByVacancyIdAndResumeId(Long vacancyId, Long resumeId);
 
     List<VacancyResponse> findByVacancyIdOrderByCreatedAtDesc(Long vacancyId);
+
+    @org.springframework.data.jpa.repository.Query("SELECT r.vacancy.id, COUNT(r) FROM VacancyResponse r WHERE r.vacancy.id IN :ids GROUP BY r.vacancy.id")
+    List<Object[]> countByVacancyIds(@org.springframework.data.repository.query.Param("ids") java.util.Collection<Long> ids);
 }

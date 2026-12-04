@@ -173,15 +173,24 @@ public class BotReferralService {
             case RU -> String.format(
                     "💸 Ваш друг %s оформил WORK KG PRO!\n\n+%d баллов (≈ %d сом) — 10%% от его оплаты.\n" +
                     "Баллы можно будет вывести на карту через %d дн.",
-                    friendName, points, som, holdDays);
+                    friendName, points, som, holdDays());
             case KY -> String.format(
                     "💸 Досуңуз %s WORK KG PRO сатып алды!\n\n+%d упай (≈ %d сом) — төлөмүнүн 10%%.\n" +
                     "Упайларды %d күндөн кийин картага чыгарсаңыз болот.",
-                    friendName, points, som, holdDays);
+                    friendName, points, som, holdDays());
             case EN -> String.format(
                     "💸 Your friend %s bought WORK KG PRO!\n\n+%d points (≈ %d som) — 10%% of their payment.\n" +
                     "You can withdraw them to a card in %d days.",
-                    friendName, points, som, holdDays);
+                    friendName, points, som, holdDays());
         };
+    }
+
+    // ---------- Настройки (раздел «Настройки» админки; без них — значения из конфигурации) ----------
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private job.search.kg.service.settings.AppSettings appSettings;
+
+    private int holdDays() {
+        return appSettings == null ? holdDays : appSettings.getInt("bonus.referral.hold-days");
     }
 }

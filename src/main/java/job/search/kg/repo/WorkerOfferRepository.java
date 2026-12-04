@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface WorkerOfferRepository extends JpaRepository<WorkerOffer, Long> {
+public interface WorkerOfferRepository extends JpaRepository<WorkerOffer, Long>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<WorkerOffer> {
 
     Optional<WorkerOffer> findByUser(User user);
 
@@ -25,4 +25,10 @@ public interface WorkerOfferRepository extends JpaRepository<WorkerOffer, Long> 
         ORDER BY o.updatedAt DESC NULLS LAST, o.createdAt DESC
     """)
     List<WorkerOffer> findActive(@Param("cityId") Integer cityId);
+
+    // ---------- Модерация ----------
+    List<WorkerOffer> findByStatusOrderByCreatedAtAsc(WorkerOffer.Status status);
+
+    List<WorkerOffer> findByIsActiveTrue();
+
 }

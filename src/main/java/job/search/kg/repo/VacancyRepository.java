@@ -63,4 +63,15 @@ public interface VacancyRepository extends JpaRepository<Vacancy, Long>, JpaSpec
         v.createdAt DESC
 """)
     List<Vacancy> findByUserOrderByStatusAndDate(@Param("user") User user);
+
+    /** Опубликованные вакансии с истёкшим сроком (у созданных операторами) */
+    @Query("SELECT v FROM Vacancy v WHERE v.moderationStatus = job.search.kg.entity.Vacancy.ModerationStatus.PUBLISHED " +
+            "AND v.expiresAt IS NOT NULL AND v.expiresAt < :now")
+    List<Vacancy> findExpiredPublished(@org.springframework.data.repository.query.Param("now") java.time.LocalDateTime now);
+
+    // ---------- Модерация ----------
+    List<Vacancy> findByModerationStatusOrderByCreatedAtAsc(Vacancy.ModerationStatus status);
+
+    List<Vacancy> findByIsActiveTrue();
+
 }

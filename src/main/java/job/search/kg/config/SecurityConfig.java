@@ -55,8 +55,10 @@ public class SecurityConfig {
                                 "/api/ai/**",
                                 "/api/webhooks/finik/**"
                         ).permitAll()
-                        // Операторы поддержки (SUPPORT) — только раздел обращений; всё остальное в админке — ADMIN
-                        .requestMatchers("/api/admin/support/**").hasAnyRole("ADMIN", "SUPPORT")
+                        // Операторы и старшие: техподдержка и операционные разделы (/ops). Остальная админка,
+                        // включая финансы, баллы, выводы, выгрузки и сотрудников, — только ADMIN (ТЗ, п. 13)
+                        .requestMatchers("/api/admin/support/**", "/api/admin/ops/**")
+                        .hasAnyRole("ADMIN", "SENIOR_OPERATOR", "OPERATOR")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )

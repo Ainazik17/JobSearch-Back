@@ -24,6 +24,7 @@ import java.util.stream.Collectors;
 public class AdminUserController {
 
     private final AdminUserService adminUserService;
+    private final job.search.kg.service.staff.AuditService audit;
 
     @PostMapping("/search")
     public ResponseEntity<Page<User>> getAllUsers(@RequestBody PageRequestDTO pageRequest) {
@@ -55,14 +56,16 @@ public class AdminUserController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteUser(@PathVariable Long id) {
+    public ResponseEntity<Void> deleteUser(@PathVariable Long id, org.springframework.security.core.Authentication auth) {
         adminUserService.deleteUser(id);
+        audit.record(auth.getName(), "USER_DELETE", "USER", id, "Пользователь удалён", null);
         return ResponseEntity.noContent().build();
     }
 
     @PatchMapping("/{userId}/ban")
-    public ResponseEntity<Void> toggleBanUser(@PathVariable Long userId) {
+    public ResponseEntity<Void> toggleBanUser(@PathVariable Long userId, org.springframework.security.core.Authentication auth) {
         adminUserService.toggleBanUser(userId);
+        audit.record(auth.getName(), "USER_BAN_TOGGLE", "USER", userId, "Блокировка пользователя переключена вручную", null);
         return ResponseEntity.ok().build();
     }
 

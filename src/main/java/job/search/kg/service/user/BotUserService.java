@@ -18,6 +18,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class BotUserService {
     private final UserRepository userRepository;
+    private final job.search.kg.service.ops.OperatorPeopleService operatorPeopleService;
     private final BotReferralService botReferralService;
     private final BotPointsService pointsService;
     private final UserContactService userContactService;
@@ -38,6 +39,8 @@ public class BotUserService {
         user.setReferralCode("ref_" + UUID.randomUUID().toString().substring(0, 8));
 
         userRepository.save(user);
+        // Анкета / компания, которую оператор создал на этот номер до регистрации, — теперь его
+        operatorPeopleService.linkPlaceholders(user);
 
         pointsService.addPoints(user.getTelegramId(), 100, PointsTransaction.TransactionType.REGISTRATION, "Registration");
         if (request.getReferralCode() != null) {
@@ -98,14 +101,19 @@ public class BotUserService {
             String u = request.getUsername().trim().replaceFirst("^@", "");
             user.setUsername(u.isEmpty() ? null : u);
         }
+        boolean phoneChanged = false;
         if (request.getPhone() != null) {
             String p = UserContactService.normalize(request.getPhone());
-            if (p != null) user.setPhone(p);
+            if (p != null && !p.equals(UserContactService.normalize(user.getPhone()))) {
+                user.setPhone(p);
+                phoneChanged = true;
+            }
         }
         if (request.getLanguage() != null) {
             user.setLanguage(User.Language.valueOf(request.getLanguage().toUpperCase()));
         }
 
         userRepository.save(user);
+        if (phoneChanged) operatorPeopleService.linkPlaceholders(user);
     }
 }

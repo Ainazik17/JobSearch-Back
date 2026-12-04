@@ -20,6 +20,7 @@ import java.util.List;
 public class AdminPointsController {
 
     private final AdminPointsService adminPointsService;
+    private final job.search.kg.service.staff.AuditService audit;
 
     @GetMapping("/stats")
     public ResponseEntity<PointsStatsResponse> getPointsStats() {
@@ -30,8 +31,11 @@ public class AdminPointsController {
     @PutMapping("/users/{userId}")
     public ResponseEntity<User> updateUserPoints(
             @PathVariable Long userId,
-            @RequestBody UpdatePointsRequest request) {
+            @RequestBody UpdatePointsRequest request,
+            org.springframework.security.core.Authentication auth) {
         User user = adminPointsService.updateUserPoints(userId, request);
+        audit.record(auth.getName(), "FINANCE_POINTS_ADJUST", "USER", userId,
+                "Баланс баллов установлен: " + request.getNewBalance() + (request.getReason() != null ? " (" + request.getReason() + ")" : ""), null);
         return ResponseEntity.ok(user);
     }
 

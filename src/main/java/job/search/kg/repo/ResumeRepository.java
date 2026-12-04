@@ -41,4 +41,10 @@ public interface ResumeRepository extends JpaRepository<Resume, Long>, JpaSpecif
     @Query("SELECT r FROM Resume r JOIN FETCH r.user WHERE r.id = :id")
     Optional<Resume> findByIdWithUser(@Param("id") Long id);
 
+
+    // ---------- Модерация ----------
+    List<Resume> findByModerationStatusOrderByCreatedAtAsc(Resume.ModerationStatus status);
+
+    List<Resume> findByIsActiveTrue();
+
 }

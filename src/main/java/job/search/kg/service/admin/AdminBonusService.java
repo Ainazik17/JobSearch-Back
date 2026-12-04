@@ -117,7 +117,7 @@ public class AdminBonusService {
         long cash = ((Number) b[0]).longValue();
         long gift = ((Number) b[1]).longValue();
         long usersWithCash = b[2] == null ? 0 : ((Number) b[2]).longValue();
-        Long heldRaw = transactionRepository.sumAllReferralSince(LocalDateTime.now().minusDays(holdDays));
+        Long heldRaw = transactionRepository.sumAllReferralSince(LocalDateTime.now().minusDays(holdDays()));
         long held = Math.min(cash, heldRaw == null ? 0 : heldRaw);
 
         return new Finance(f, t, PPS,
@@ -264,5 +264,14 @@ public class AdminBonusService {
     private static double pct(BigDecimal part, BigDecimal whole) {
         if (whole == null || whole.signum() == 0) return 0;
         return part.multiply(BigDecimal.valueOf(100)).divide(whole, 1, RoundingMode.HALF_UP).doubleValue();
+    }
+
+    // ---------- Настройки (раздел «Настройки» админки; без них — значения из конфигурации) ----------
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private job.search.kg.service.settings.AppSettings appSettings;
+
+    private int holdDays() {
+        return appSettings == null ? holdDays : appSettings.getInt("bonus.referral.hold-days");
     }
 }

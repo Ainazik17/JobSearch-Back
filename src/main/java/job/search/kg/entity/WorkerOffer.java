@@ -38,7 +38,8 @@ public class WorkerOffer {
     @Column(name = "skills", nullable = false, length = 1000)
     private String skills;
 
-    @Column(name = "price", nullable = false)
+    /** null — «Договорная» */
+    @Column(name = "price")
     private Integer price;
 
     @Enumerated(EnumType.STRING)
@@ -69,5 +70,49 @@ public class WorkerOffer {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
+    // ---------- Админка (ТЗ, п. 7) ----------
+
+    @Column(name = "title")
+    private String title;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "category", length = 30)
+    private Category category;
+
+    /** Имя специалиста или название компании (иначе — имя из профиля) */
+    @Column(name = "display_name")
+    private String displayName;
+
+    @Column(name = "experience")
+    private String experience;
+
+    /** «с 9:00 до 19:00» — к дням недели */
+    @Column(name = "schedule_note")
+    private String scheduleNote;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 20)
+    private Status status = Status.PUBLISHED;
+
+    @Column(name = "status_comment", length = 500)
+    private String statusComment;
+
+    @Column(name = "created_by_admin_id")
+    private Long createdByAdminId;
+
+    @Column(name = "consent_method", length = 20)
+    private String consentMethod;
+
+    @Column(name = "consent_confirmed_at")
+    private LocalDateTime consentConfirmedAt;
+
     public enum PriceUnit { HOUR, VISIT, SHIFT }
+
+    /** Категории из ТЗ (п. 7) */
+    public enum Category {
+        ELECTRIC, PLUMBING, BUILDING, PAINTING, INSULATION, FACADE, RENOVATION, AUTO,
+        FURNITURE, MOVING, CLEANING, TUTORING, COMPUTER, PHOTO_VIDEO, BEAUTY, OTHER
+    }
+
+    public enum Status { DRAFT, PENDING_REVIEW, PUBLISHED, PAUSED, ARCHIVED, REJECTED, BLOCKED }
 }

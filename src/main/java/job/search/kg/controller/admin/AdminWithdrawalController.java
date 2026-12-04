@@ -33,6 +33,7 @@ public class AdminWithdrawalController {
 
     private final WithdrawalService withdrawalService;
     private final BotPointsService pointsService;
+    private final job.search.kg.service.staff.AuditService audit;
 
     @GetMapping("/analytics")
     @Operation(summary = "Аналитика выплат")
@@ -164,7 +165,8 @@ public class AdminWithdrawalController {
     @PostMapping("/create/{telegramId}")
     public ResponseEntity<WithdrawalResponse> createWithdrawal(
             @PathVariable Long telegramId,
-            @RequestBody CreateWithdrawalRequest request
+            @RequestBody CreateWithdrawalRequest request,
+            org.springframework.security.core.Authentication auth
     ) throws Exception {
 
         log.info("Creating withdrawal: telegramId={}, bank={}, phone={}, amount={}",
@@ -180,6 +182,8 @@ public class AdminWithdrawalController {
                 1L
         );
 
+        audit.record(auth.getName(), "FINANCE_WITHDRAWAL_CREATE", "WITHDRAWAL", withdrawal.getId(),
+                "Вывод " + request.getAmount() + " сом для tg " + telegramId + " → " + request.getServiceId() + ", статус " + withdrawal.getStatus(), null);
         return ResponseEntity.ok(mapToResponse(withdrawal));
     }
 

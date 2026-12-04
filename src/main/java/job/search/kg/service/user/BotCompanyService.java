@@ -74,6 +74,9 @@ public class BotCompanyService {
         Company c = companyRepository.findByIdWithUser(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Компания не найдена"));
         User viewer = telegramId == null ? null : userRepository.findByTelegramId(telegramId).orElse(null);
+        // Заблокированную / архивную / непроверенную компанию видит только владелец
+        boolean owner = viewer != null && viewer.getId().equals(c.getUser().getId());
+        if (c.getStatus() != Company.Status.ACTIVE && !owner) throw new ResourceNotFoundException("Компания не найдена");
         return detail(c, viewer);
     }
 
@@ -141,6 +144,7 @@ public class BotCompanyService {
     @Transactional
     public CompanyResponse upsert(Long telegramId, UpsertCompanyRequest req) {
         User user = user(telegramId);
+        job.search.kg.service.moderation.OwnerGuard.requireNotBanned(user);
         Company c = companyRepository.findByUser(user).orElseGet(() -> {
             Company n = new Company();
             n.setUser(user);

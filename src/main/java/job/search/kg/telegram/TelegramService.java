@@ -102,6 +102,8 @@ public class TelegramService {
      * @return true, если Telegram принял сообщение
      */
     private boolean post(String url, Map<String, Object> request, Long chatId) {
+        // Предварительный пользователь (анкету создал оператор, человек ещё не заходил в бот) — писать некуда
+        if (job.search.kg.entity.User.isPlaceholderTelegramId(chatId)) return false;
         for (int attempt = 0; attempt < 2; attempt++) {
             throttle();
             try {

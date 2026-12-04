@@ -47,4 +47,10 @@ public interface SupportTicketRepository extends JpaRepository<SupportTicket, Lo
 
     @Query("SELECT t FROM SupportTicket t WHERE t.firstResponseAt IS NOT NULL AND t.createdAt >= :from")
     List<SupportTicket> findAnsweredSince(@Param("from") LocalDateTime from);
+
+    /** По ответственным: id, среднее время первого ответа (мин), средняя оценка */
+    @Query(value = "SELECT assigned_admin_id, AVG(EXTRACT(EPOCH FROM (first_response_at - created_at)) / 60.0), AVG(rating) " +
+            "FROM support_tickets WHERE assigned_admin_id IS NOT NULL AND created_at >= :from AND created_at < :to " +
+            "GROUP BY assigned_admin_id", nativeQuery = true)
+    List<Object[]> qualityByOperator(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 }

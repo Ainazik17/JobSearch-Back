@@ -58,6 +58,14 @@ public class BotGigController {
         return java.util.Map.of("sent", gigService.contactAuthor(id, telegramId));
     }
 
+    /** Отклик: человек нажал «Позвонить / WhatsApp / Telegram» (channel = PHONE / WHATSAPP / TELEGRAM) */
+    @PostMapping("/{id}/contacted")
+    public ResponseEntity<Void> contacted(@PathVariable Long id, @RequestParam Long telegramId,
+                                          @RequestParam job.search.kg.entity.ListingContact.Channel channel) {
+        gigService.contacted(id, telegramId, channel);
+        return ResponseEntity.noContent().build();
+    }
+
     @PutMapping("/{id}/status")
     public GigResponse setStatus(@PathVariable Long id, @RequestParam Long telegramId,
                                  @RequestParam Boolean isActive) {

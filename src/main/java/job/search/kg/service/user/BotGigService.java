@@ -38,11 +38,14 @@ public class BotGigService {
     private final job.search.kg.service.MinioStorageService storage;
     private final UserContactService userContactService;
     private final ContactRelayService contactRelayService;
+    private final job.search.kg.service.listing.ListingMediaService media;
+    private final job.search.kg.service.moderation.OwnerGuard ownerGuard;
 
     @Transactional
     public GigResponse create(Long telegramId, CreateGigRequest req) {
         User user = userRepository.findByTelegramId(telegramId)
                 .orElseThrow(() -> new ResourceNotFoundException("Пользователь не найден"));
+        job.search.kg.service.moderation.OwnerGuard.requireNotBanned(user);
         City city = cityRepository.findById(req.getCityId() != null ? req.getCityId() : 1)
                 .orElseThrow(() -> new ResourceNotFoundException("Город не найден"));
         String voice = voiceNoteService.claim(user, req.getVoiceKey());
@@ -72,6 +75,7 @@ public class BotGigService {
         gig.setUrgent(Boolean.TRUE.equals(req.getUrgent()));
         gig.setPhone(userContactService.phoneFor(user, req.getPhone()));
         gig.setIsActive(true);
+        gig.setStatus(Gig.Status.ACTIVE);
         if (hasVoice) {
             gig.setVoiceUrl(voice);
             gig.setVoiceDuration(req.getVoiceDuration());
@@ -142,9 +146,17 @@ public class BotGigService {
     public boolean contactAuthor(Long id, Long viewerTelegramId) {
         Gig gig = gigRepository.findByIdWithUser(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Задание не найдено"));
-        return contactRelayService.relay(viewerTelegramId, gig.getUser(), "gig_" + id,
+        boolean sent = contactRelayService.relay(viewerTelegramId, gig.getUser(), "gig_" + id,
                 "по заданию «" + gig.getTitle() + "»",
                 "Здравствуйте! Вы хотели связаться по заданию «" + gig.getTitle() + "» в Work KG");
+        if (sent) media.recordContact(job.search.kg.entity.ListingPhoto.Kind.GIG, id, viewerTelegramId, job.search.kg.entity.ListingContact.Channel.BOT);
+        return sent;
+    }
+
+    /** Нажали «Позвонить / WhatsApp / Telegram» — это отклик на задание */
+    @Transactional
+    public void contacted(Long id, Long viewerTelegramId, job.search.kg.entity.ListingContact.Channel channel) {
+        media.recordContact(job.search.kg.entity.ListingPhoto.Kind.GIG, id, viewerTelegramId, channel);
     }
 
     @Transactional(readOnly = true)
@@ -159,13 +171,42 @@ public class BotGigService {
     @Transactional
     public GigResponse setActive(Long id, Long telegramId, boolean active) {
         Gig gig = owned(id, telegramId);
+        if (gig.getStatus() == Gig.Status.BLOCKED) {
+            throw new IllegalArgumentException("Задание заблокировано модератором. Напишите в поддержку");
+        }
+        if (active) job.search.kg.service.moderation.OwnerGuard.requireNotBanned(gig.getUser());
+        if (active && (gig.getStatus() == Gig.Status.NEW || gig.getStatus() == Gig.Status.PENDING_REVIEW)) {
+            throw new IllegalArgumentException("Задание ещё на проверке у модератора WORK KG");
+        }
+        // после «на исправление» / отклонения модератором — повторная проверка
+        if (active && (gig.getStatus() == Gig.Status.REJECTED
+                || (gig.getStatus() == Gig.Status.ARCHIVED && gig.getStatusComment() != null))) {
+            if (gig.getWorkDate().isBefore(LocalDate.now(BISHKEK))) {
+                throw new IllegalArgumentException("Дата задания уже прошла — создайте новое");
+            }
+            gig.setStatus(Gig.Status.PENDING_REVIEW);
+            gig.setIsActive(false);
+            ownerGuard.resubmitted(gig.getUser(), "Задание «" + gig.getTitle() + "» отправлено");
+            return toResponse(gigRepository.save(gig), telegramId, null, null);
+        }
+        if (active && gig.getWorkDate().isBefore(LocalDate.now(BISHKEK))) {
+            throw new IllegalArgumentException("Дата задания уже прошла — создайте новое");
+        }
         gig.setIsActive(active);
+        if (active) {
+            boolean responded = !media.contactCounts(job.search.kg.entity.ListingPhoto.Kind.GIG, List.of(id)).isEmpty();
+            gig.setStatus(responded ? Gig.Status.HAS_RESPONSES : Gig.Status.ACTIVE);
+        } else if (gig.getStatus().visible()) {
+            gig.setStatus(Gig.Status.ARCHIVED);
+        }
         return toResponse(gigRepository.save(gig), telegramId, null, null);
     }
 
     @Transactional
     public void delete(Long id, Long telegramId) {
-        gigRepository.delete(owned(id, telegramId));
+        Gig gig = owned(id, telegramId);
+        media.purge(job.search.kg.entity.ListingPhoto.Kind.GIG, gig.getId());
+        gigRepository.delete(gig);
     }
 
     private Gig owned(Long id, Long telegramId) {
@@ -208,6 +249,13 @@ public class BotGigService {
         r.setCreatedAt(g.getCreatedAt());
         r.setVoiceUrl(voiceNoteService.resolve(g.getVoiceUrl()));
         r.setVoiceDuration(g.getVoiceUrl() == null ? null : g.getVoiceDuration());
+        r.setCategory(g.getCategory() == null ? null : g.getCategory().name());
+        r.setCategoryTitle(job.search.kg.service.listing.ListingCategories.title(g.getCategory()));
+        r.setDescription(g.getDescription());
+        r.setDistrict(g.getDistrict());
+        r.setRequirements(g.getRequirements());
+        r.setPhotos(media.photoUrls(job.search.kg.entity.ListingPhoto.Kind.GIG, g.getId()));
+        r.setStatus(g.getStatus() == null ? null : g.getStatus().name());
         return r;
     }
 }

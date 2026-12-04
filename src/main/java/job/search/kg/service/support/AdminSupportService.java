@@ -13,7 +13,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,7 +23,7 @@ import java.util.*;
 
 /**
  * Техподдержка со стороны операторов. Каждое действие пишется в журнал support_audit.
- * Операторы (роль SUPPORT) видят только обращения: балансов и других разделов админки у них нет.
+ * Операторы видят только обращения и операционные разделы: балансов и финансов у них нет.
  */
 @Slf4j
 @Service
@@ -39,7 +38,7 @@ public class AdminSupportService {
     private final MinioStorageService storage;
     private final SupportNotifier notifier;
     private final SupportService supportService;
-    private final PasswordEncoder passwordEncoder;
+    private final job.search.kg.service.staff.AuditService auditService;
 
     /** Рабочее время для SLA первичного ответа (Asia/Bishkek — часовой пояс приложения) */
     @Value("${support.work-hours.start:9}")
@@ -173,6 +172,8 @@ public class AdminSupportService {
 
     @Transactional
     public AdminTicketView assign(Long id, AssignRequest req, Admin admin) {
+        boolean self = req != null && admin.getId().equals(req.adminId());
+        if (!self) job.search.kg.service.staff.StaffAccess.requireSenior(admin);
         SupportTicket t = lock(id);
         Admin to = req == null || req.adminId() == null ? null : adminRepository.findById(req.adminId())
                 .orElseThrow(() -> new ResourceNotFoundException("Оператор не найден"));
@@ -213,34 +214,6 @@ public class AdminSupportService {
                 .toList();
     }
 
-    @Transactional
-    public OperatorView createOperator(CreateOperatorRequest req, Admin by) {
-        if (req == null || req.email() == null || !req.email().contains("@")) throw new IllegalArgumentException("Укажите email");
-        if (req.password() == null || req.password().length() < 8) throw new IllegalArgumentException("Пароль — минимум 8 символов");
-        String email = req.email().trim().toLowerCase(Locale.ROOT);
-        if (adminRepository.findByEmail(email).isPresent()) throw new ConflictException("Такой email уже есть");
-        Admin a = Admin.builder()
-                .email(email)
-                .name(req.name() == null || req.name().isBlank() ? email : req.name().trim())
-                .passwordHash(passwordEncoder.encode(req.password()))
-                .role(Admin.AdminRole.SUPPORT)
-                .isActive(true)
-                .createdAt(LocalDateTime.now())
-                .build();
-        adminRepository.save(a);
-        audit(null, by, "CREATE_OPERATOR", email);
-        return new OperatorView(a.getId(), a.getEmail(), a.getName(), a.getRole().name(), a.getIsActive());
-    }
-
-    @Transactional
-    public void setOperatorActive(Long id, boolean active, Admin by) {
-        Admin a = adminRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Оператор не найден"));
-        if (a.getRole() != Admin.AdminRole.SUPPORT) throw new ConflictException("Можно отключать только операторов поддержки");
-        a.setIsActive(active);
-        adminRepository.save(a);
-        audit(null, by, active ? "ENABLE_OPERATOR" : "DISABLE_OPERATOR", a.getEmail());
-    }
-
     // ---------- Статистика и журнал ----------
 
     @Transactional(readOnly = true)
@@ -254,8 +227,8 @@ public class AdminSupportService {
                 .average().orElse(Double.NaN);
         Double avgRating = ticketRepository.avgRatingSince(monthAgo);
         // Просрочка первого ответа: грубая оценка по всем новым без ответа старше SLA (точная — в строках списка)
-        long firstOverdue = ticketRepository.countWaitingFirstResponseSince(now.minusMinutes(firstResponseMinutes));
-        long resolveOverdue = ticketRepository.countOpenOlderThan(now.minusHours(resolveHours));
+        long firstOverdue = ticketRepository.countWaitingFirstResponseSince(now.minusMinutes(firstResponseMinutes()));
+        long resolveOverdue = ticketRepository.countOpenOlderThan(now.minusHours(resolveHours()));
         return new SupportStats(by.getOrDefault(SupportTicket.Status.NEW, 0L), by.getOrDefault(SupportTicket.Status.IN_PROGRESS, 0L),
                 by.getOrDefault(SupportTicket.Status.WAITING_USER, 0L), by.getOrDefault(SupportTicket.Status.RESOLVED, 0L),
                 by.getOrDefault(SupportTicket.Status.REJECTED, 0L), firstOverdue, resolveOverdue,
@@ -277,13 +250,13 @@ public class AdminSupportService {
     LocalDateTime firstResponseDue(LocalDateTime created) {
         LocalDateTime start = created;
         LocalTime t = start.toLocalTime();
-        if (t.isBefore(LocalTime.of(workStart, 0))) start = start.toLocalDate().atTime(workStart, 0);
-        else if (!t.isBefore(LocalTime.of(workEnd, 0))) start = start.toLocalDate().plusDays(1).atTime(workStart, 0);
-        LocalDateTime due = start.plusMinutes(firstResponseMinutes);
-        LocalDateTime dayEnd = start.toLocalDate().atTime(workEnd, 0);
+        if (t.isBefore(LocalTime.of(workStart(), 0))) start = start.toLocalDate().atTime(workStart(), 0);
+        else if (!t.isBefore(LocalTime.of(workEnd(), 0))) start = start.toLocalDate().plusDays(1).atTime(workStart(), 0);
+        LocalDateTime due = start.plusMinutes(firstResponseMinutes());
+        LocalDateTime dayEnd = start.toLocalDate().atTime(workEnd(), 0);
         if (due.isAfter(dayEnd)) {
             long rest = Duration.between(dayEnd, due).toMinutes();
-            due = start.toLocalDate().plusDays(1).atTime(workStart, 0).plusMinutes(rest);
+            due = start.toLocalDate().plusDays(1).atTime(workStart(), 0).plusMinutes(rest);
         }
         return due;
     }
@@ -295,7 +268,7 @@ public class AdminSupportService {
         boolean firstOverdue = t.getFirstResponseAt() == null && !t.getStatus().isClosed()
                 && now.isAfter(firstResponseDue(t.getCreatedAt()));
         boolean resolveOverdue = !t.getStatus().isClosed() && t.getStatus() != SupportTicket.Status.WAITING_USER
-                && now.isAfter(t.getCreatedAt().plusHours(resolveHours));
+                && now.isAfter(t.getCreatedAt().plusHours(resolveHours()));
         Admin a = t.getAssignedTo();
         return new AdminTicketRow(t.getId(), t.getCategory(), SupportService.title(t.getCategory()), t.getStatus(),
                 t.getUser().getTelegramId(), t.getUserName(), t.getUserPhone(), t.getUserUsername(),
@@ -324,6 +297,9 @@ public class AdminSupportService {
         a.setDetails(details == null ? null : (details.length() > 1000 ? details.substring(0, 1000) : details));
         a.setCreatedAt(LocalDateTime.now());
         auditRepository.save(a);
+        if (!"VIEW".equals(action)) {
+            auditService.log(admin, "SUPPORT_" + action, t == null ? null : "SUPPORT_TICKET", t == null ? null : t.getId(), details);
+        }
     }
 
     private SupportTicket ticket(Long id) {
@@ -338,5 +314,26 @@ public class AdminSupportService {
         Admin a = adminRepository.findByEmail(email).orElseThrow(() -> new ResourceNotFoundException("Сотрудник не найден"));
         if (!Boolean.TRUE.equals(a.getIsActive())) throw new org.springframework.security.access.AccessDeniedException("Доступ отключён");
         return a;
+    }
+
+    // ---------- Настройки (раздел «Настройки» админки; без них — значения из конфигурации) ----------
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private job.search.kg.service.settings.AppSettings appSettings;
+
+    private int workStart() {
+        return appSettings == null ? workStart : appSettings.getInt("support.work-hours.start");
+    }
+
+    private int workEnd() {
+        return appSettings == null ? workEnd : appSettings.getInt("support.work-hours.end");
+    }
+
+    private int firstResponseMinutes() {
+        return appSettings == null ? firstResponseMinutes : appSettings.getInt("support.sla.first-response-minutes");
+    }
+
+    private int resolveHours() {
+        return appSettings == null ? resolveHours : appSettings.getInt("support.sla.resolve-hours");
     }
 }

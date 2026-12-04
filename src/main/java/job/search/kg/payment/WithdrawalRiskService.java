@@ -43,25 +43,46 @@ public class WithdrawalRiskService {
         List<String> reasons = new ArrayList<>();
         LocalDateTime dayAgo = LocalDateTime.now().minusHours(24);
 
-        if (amountSom.compareTo(BigDecimal.valueOf(reviewAmountSom)) >= 0) {
-            reasons.add("Крупная выплата: от " + reviewAmountSom + " сом");
+        if (amountSom.compareTo(BigDecimal.valueOf(reviewAmountSom())) >= 0) {
+            reasons.add("Крупная выплата: от " + reviewAmountSom() + " сом");
         }
         if (Boolean.TRUE.equals(user.getReferralBlocked())) {
             reasons.add("Реферальные начисления пользователя заблокированы");
         }
-        if (user.getCreatedAt() != null && user.getCreatedAt().isAfter(LocalDateTime.now().minusDays(newAccountDays))) {
-            reasons.add("Аккаунт моложе " + newAccountDays + " дней");
+        if (user.getCreatedAt() != null && user.getCreatedAt().isAfter(LocalDateTime.now().minusDays(newAccountDays()))) {
+            reasons.add("Аккаунт моложе " + newAccountDays() + " дней");
         }
-        if (withdrawalRepository.countRecentByUser(user, dayAgo) >= maxPerDay) {
-            reasons.add("Больше " + maxPerDay + " выводов за 24 часа");
+        if (withdrawalRepository.countRecentByUser(user, dayAgo) >= maxPerDay()) {
+            reasons.add("Больше " + maxPerDay() + " выводов за 24 часа");
         }
         if (recipientPhone != null) {
             long others = withdrawalRepository.countOtherUsersWithPhone(WithdrawalService.formatPhoneNumber(recipientPhone), user);
             if (others > 0) reasons.add("Номер получателя уже использовали другие аккаунты: " + others);
         }
-        if (userRepository.countReferralPaymentsSince(user, dayAgo) >= referralBurst) {
-            reasons.add("Резкий рост оплат приглашёнными: " + referralBurst + "+ за 24 часа");
+        if (userRepository.countReferralPaymentsSince(user, dayAgo) >= referralBurst()) {
+            reasons.add("Резкий рост оплат приглашёнными: " + referralBurst() + "+ за 24 часа");
         }
         return reasons;
+    }
+
+    // ---------- Настройки (раздел «Настройки» админки; без них — значения из конфигурации) ----------
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private job.search.kg.service.settings.AppSettings appSettings;
+
+    private int reviewAmountSom() {
+        return appSettings == null ? reviewAmountSom : appSettings.getInt("bonus.withdraw.review-amount-som");
+    }
+
+    private int newAccountDays() {
+        return appSettings == null ? newAccountDays : appSettings.getInt("bonus.withdraw.new-account-days");
+    }
+
+    private int maxPerDay() {
+        return appSettings == null ? maxPerDay : appSettings.getInt("bonus.withdraw.max-per-day");
+    }
+
+    private int referralBurst() {
+        return appSettings == null ? referralBurst : appSettings.getInt("bonus.withdraw.referral-burst");
     }
 }

@@ -17,11 +17,11 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-/** Техподдержка для сотрудников. Роли: ADMIN и SUPPORT; управление операторами — только ADMIN. */
+/** Техподдержка для сотрудников: оператор, старший оператор, администратор. Сотрудники — в /api/admin/ops/staff. */
 @RestController
 @RequestMapping("/api/admin/support")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('ADMIN','SUPPORT')")
+@PreAuthorize("hasAnyRole('ADMIN','SENIOR_OPERATOR','OPERATOR')")
 @Tag(name = "Admin Support")
 public class AdminSupportController {
 
@@ -74,22 +74,8 @@ public class AdminSupportController {
         return service.operators();
     }
 
-    @PostMapping("/operators")
-    @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Создать оператора поддержки (роль SUPPORT)")
-    public OperatorView createOperator(@RequestBody CreateOperatorRequest req, Authentication auth) {
-        return service.createOperator(req, service.currentAdmin(auth.getName()));
-    }
-
-    @PostMapping("/operators/{id}/active")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Void> setActive(@PathVariable Long id, @RequestParam boolean active, Authentication auth) {
-        service.setOperatorActive(id, active, service.currentAdmin(auth.getName()));
-        return ResponseEntity.ok().build();
-    }
-
     @GetMapping("/audit")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','SENIOR_OPERATOR')")
     @Operation(summary = "Журнал действий сотрудников поддержки")
     public Page<AuditView> audit(@PageableDefault(size = 50) Pageable pageable) {
         return service.auditLog(pageable);

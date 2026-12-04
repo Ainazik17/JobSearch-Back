@@ -11,14 +11,15 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface CompanyRepository extends JpaRepository<Company, Long> {
+public interface CompanyRepository extends JpaRepository<Company, Long>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<Company> {
 
     Optional<Company> findByUser(User user);
 
     @Query("SELECT c FROM Company c JOIN FETCH c.user LEFT JOIN FETCH c.city WHERE c.id = :id")
     Optional<Company> findByIdWithUser(@Param("id") Long id);
 
-    @Query("SELECT c FROM Company c JOIN FETCH c.user u WHERE u.isBanned = false OR u.isBanned IS NULL")
+    @Query("SELECT c FROM Company c JOIN FETCH c.user u WHERE (u.isBanned = false OR u.isBanned IS NULL) " +
+            "AND c.status = job.search.kg.entity.Company.Status.ACTIVE")
     List<Company> findAllVisible();
 
     @Query("SELECT c FROM Company c JOIN FETCH c.user u WHERE u.id = :userId")
@@ -27,4 +28,8 @@ public interface CompanyRepository extends JpaRepository<Company, Long> {
     /** [userId, число активных вакансий] — вакансии компании = активные вакансии владельца */
     @Query("SELECT v.user.id, COUNT(v) FROM Vacancy v WHERE v.isActive = true GROUP BY v.user.id")
     List<Object[]> countActiveVacanciesByUser();
+
+    // ---------- Модерация ----------
+    java.util.List<Company> findByStatusOrderByCreatedAtAsc(Company.Status status);
+
 }

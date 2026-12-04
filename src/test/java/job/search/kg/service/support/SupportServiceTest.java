@@ -9,7 +9,6 @@ import job.search.kg.service.MinioStorageService;
 import job.search.kg.service.user.UserContactService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -106,7 +105,8 @@ class SupportServiceTest {
     @Test
     void firstResponseSlaUsesWorkingHours() {
         AdminSupportService admin = new AdminSupportService(tickets, messages, attachments, mock(SupportAuditRepository.class),
-                mock(AdminRepository.class), mock(MinioStorageService.class), notifier, service, mock(PasswordEncoder.class));
+                mock(AdminRepository.class), mock(MinioStorageService.class), notifier, service,
+                mock(job.search.kg.service.staff.AuditService.class));
         LocalDateTime day = LocalDateTime.of(2026, 12, 2, 0, 0);
         assertEquals(day.withHour(10).withMinute(30), admin.firstResponseDue(day.withHour(10)));
         assertEquals(day.withHour(9).withMinute(30), admin.firstResponseDue(day.withHour(3)));          // ночью — от начала дня
