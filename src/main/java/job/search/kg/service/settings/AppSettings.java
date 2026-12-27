@@ -35,8 +35,13 @@ public class AppSettings {
                        String value, String defaultValue, boolean changed, LocalDateTime updatedAt) {
     }
 
+    /** Бесплатный режим: контакты и сериалы открыты всем, тарифы PRO скрыты и не продаются */
+    public static final String FREE_MODE = "pro.free-mode";
+
     /** Ключ → (настройка yml, значение по умолчанию). Порядок — порядок на экране. */
     public static final List<Def> DEFS = List.of(
+            new Def(FREE_MODE, "Тарифы", "Бесплатный режим",
+                    "Да — всё открыто всем, PRO и цены скрыты, оплата отключена. Нет — тарифы PRO снова работают", Type.BOOL, null, null, "true"),
             new Def("support.telegram-username", "Техподдержка", "Ник поддержки в Telegram",
                     "Без @. Кнопка «Написать в поддержку» в боте и запасной контакт в приложении", Type.TEXT, null, null, ""),
             new Def("support.work-hours.start", "Техподдержка", "Начало рабочего дня, час", "Для подсчёта времени ответа", Type.INT, 0, 23, "9"),

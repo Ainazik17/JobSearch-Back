@@ -29,6 +29,9 @@ public class SubcategoryService {
         );
         List<Subcategory> responses = subcategoryRepository.findByCategoryIdAndIsActive(categoryId, true);
         return responses.stream()
+                // «Другое» — всегда в конце списка
+                .sorted(java.util.Comparator.comparing((Subcategory s) -> ProfessionResolver.OTHER_RU.equalsIgnoreCase(s.getNameRu()))
+                        .thenComparing(Subcategory::getId))
                 .map(subcategory -> CustomResponse.builder()
                         .id(subcategory.getId())
                         .name(getNameByLanguage(subcategory, user.getLanguage()))

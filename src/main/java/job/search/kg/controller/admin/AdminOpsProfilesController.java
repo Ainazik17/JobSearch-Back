@@ -50,9 +50,13 @@ public class AdminOpsProfilesController {
         access.current(auth);
         return new Dictionary(
                 cityRepository.findAll().stream().map(c -> new Ref(c.getId(), c.getNameRu(), null)).toList(),
-                categoryRepository.findAll().stream().map(c -> new Ref(c.getId(), c.getNameRu(), null)).toList(),
+                categoryRepository.findAll().stream().map(c -> new Ref(c.getId(), label(c.getNameRu(), c.getIsActive()), null)).toList(),
                 subcategoryRepository.findAll().stream()
-                        .map(c -> new Ref(c.getId(), c.getNameRu(), c.getCategory() == null ? null : c.getCategory().getId())).toList());
+                        .map(c -> new Ref(c.getId(), label(c.getNameRu(), c.getIsActive()), c.getCategory() == null ? null : c.getCategory().getId())).toList());
+    }
+
+    private static String label(String name, Boolean active) {
+        return Boolean.FALSE.equals(active) ? name + " (скрыта)" : name;
     }
 
     @GetMapping("/people")

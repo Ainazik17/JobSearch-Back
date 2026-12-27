@@ -34,10 +34,12 @@ class OperatorListingsTest {
     private final AuditService audit = mock(AuditService.class);
     private final GigNotificationService gigNotifications = mock(GigNotificationService.class);
 
+    private final job.search.kg.service.listing.ListingCategories categories = mock(job.search.kg.service.listing.ListingCategories.class);
+
     private final OperatorGigService gigService = new OperatorGigService(gigs, cities, mock(AdminAuditRepository.class), people,
-            resumes, media, audit, gigNotifications);
+            resumes, media, audit, gigNotifications, categories);
     private final OperatorServiceOfferService offerService = new OperatorServiceOfferService(offers, cities, deals,
-            mock(AdminAuditRepository.class), people, resumes, media, audit);
+            mock(AdminAuditRepository.class), people, resumes, media, audit, categories);
 
     private final Admin operator = Admin.builder().id(10L).email("op@x.kg").role(Admin.AdminRole.OPERATOR).isActive(true).build();
     private final Admin senior = Admin.builder().id(11L).email("s@x.kg").role(Admin.AdminRole.SENIOR_OPERATOR).isActive(true).build();
@@ -66,19 +68,22 @@ class OperatorListingsTest {
             if (o.getId() == null) o.setId(90L);
             return o;
         });
+        when(categories.require(any(), any(), any())).thenAnswer(i -> i.getArgument(1));
+        when(categories.title(ListingPhoto.Kind.GIG, "LOADERS")).thenReturn("Грузчики и разнорабочие");
+        when(categories.title(ListingPhoto.Kind.SERVICE, "ELECTRIC")).thenReturn("Электрики");
         when(media.contactCounts(any(), any())).thenReturn(Map.of());
         when(deals.workerStats(any())).thenReturn(List.of());
         when(deals.findForWorker(any())).thenReturn(List.of());
     }
 
     private GigRequest gigReq(String consent, LocalDate date) {
-        return new GigRequest(null, new Owner(5L, null, null), "Нужны 2 грузчика на переезд", Gig.Category.LOADERS,
+        return new GigRequest(null, new Owner(5L, null, null), "Нужны 2 грузчика на переезд", "LOADERS",
                 "3 этаж без лифта", 1, "Свердловский", "ул. Ленина 1", date, "10:00", 2, 1500, Gig.PayUnit.TOTAL,
                 false, null, "Физически крепкие", consent, consent != null);
     }
 
     private ServiceRequest offerReq(String consent, Integer price) {
-        return new ServiceRequest(null, new Owner(5L, null, null), "Электрик: проводка и розетки", WorkerOffer.Category.ELECTRIC,
+        return new ServiceRequest(null, new Owner(5L, null, null), "Электрик: проводка и розетки", "ELECTRIC",
                 "Выезд в день обращения", "Азамат-электрик", 1, "Восток-5", null, price, WorkerOffer.PriceUnit.VISIT,
                 "8 лет", List.of("Сб", "Пн", "Xx"), "с 9 до 19", null, consent, consent != null);
     }
@@ -161,6 +166,17 @@ class OperatorListingsTest {
         assertEquals(Gig.Status.NEW, g.getStatus());
     }
 
+    @Test
+    void onlySeniorDeletesGigTogetherWithPhotosAndResponses() {
+        Gig g = gigOf(Gig.Status.ARCHIVED);
+        assertThrows(AccessDeniedException.class, () -> gigService.delete(80L, operator));
+        verify(gigs, never()).delete(any(Gig.class));
+        gigService.delete(80L, senior);
+        verify(media).purge(ListingPhoto.Kind.GIG, 80L);
+        verify(gigs).delete(g);
+        verify(audit).log(eq(senior), eq("GIG_DELETE"), eq("GIG"), eq(80L), anyString());
+    }
+
     private Gig gigOf(Gig.Status status) {
         Gig g = new Gig();
         g.setId(80L);
@@ -202,7 +218,7 @@ class OperatorListingsTest {
     @Test
     void serviceNeedsDays() {
         when(offers.findByUser(owner)).thenReturn(Optional.empty());
-        var r = new ServiceRequest(null, new Owner(5L, null, null), "Сантехник", WorkerOffer.Category.PLUMBING, null, null, 1,
+        var r = new ServiceRequest(null, new Owner(5L, null, null), "Сантехник", "PLUMBING", null, null, 1,
                 null, null, 500, null, null, List.of(), null, null, "CALL", true);
         assertThrows(IllegalArgumentException.class, () -> offerService.create(r, operator));
     }

@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import job.search.kg.dto.ops.OpsDtos.*;
 import job.search.kg.entity.Gig;
+import job.search.kg.entity.ListingPhoto;
 import job.search.kg.entity.WorkerOffer;
 import job.search.kg.service.listing.ListingCategories;
 import job.search.kg.service.listing.ListingMediaService;
@@ -32,6 +33,7 @@ public class AdminOpsListingsController {
     private final StaffAccess access;
     private final OperatorGigService gigs;
     private final OperatorServiceOfferService services;
+    private final ListingCategories categories;
 
     public record ListingCategoriesResponse(List<CategoryRef> gig, List<CategoryRef> service) {
     }
@@ -40,9 +42,11 @@ public class AdminOpsListingsController {
     @Operation(summary = "Категории заданий и услуг из ТЗ")
     public ListingCategoriesResponse categories(Authentication auth) {
         access.current(auth);
-        return new ListingCategoriesResponse(
-                ListingCategories.GIG.entrySet().stream().map(e -> new CategoryRef(e.getKey().name(), e.getValue())).toList(),
-                ListingCategories.SERVICE.entrySet().stream().map(e -> new CategoryRef(e.getKey().name(), e.getValue())).toList());
+        return new ListingCategoriesResponse(refs(ListingPhoto.Kind.GIG), refs(ListingPhoto.Kind.SERVICE));
+    }
+
+    private List<CategoryRef> refs(ListingPhoto.Kind kind) {
+        return categories.all(kind).stream().map(c -> new CategoryRef(c.code(), c.title(), c.active())).toList();
     }
 
     // ---------- Разовые задания ----------
@@ -50,7 +54,7 @@ public class AdminOpsListingsController {
     @GetMapping("/gigs")
     public Page<GigRow> gigs(@RequestParam(required = false) String q,
                              @RequestParam(required = false) Gig.Status status,
-                             @RequestParam(required = false) Gig.Category category,
+                             @RequestParam(required = false) String category,
                              @RequestParam(required = false) Integer cityId,
                              @RequestParam(required = false) Boolean byOperators,
                              @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable,
@@ -74,6 +78,12 @@ public class AdminOpsListingsController {
     @PutMapping("/gigs/{id}")
     public GigView updateGig(@PathVariable Long id, @RequestBody GigRequest req, Authentication auth) {
         return gigs.update(id, req, access.current(auth));
+    }
+
+    @DeleteMapping("/gigs/{id}")
+    @Operation(summary = "Удалить навсегда — старший оператор или администратор")
+    public void deleteGig(@PathVariable Long id, Authentication auth) {
+        gigs.delete(id, access.current(auth));
     }
 
     @PostMapping("/gigs/{id}/status")
@@ -103,7 +113,7 @@ public class AdminOpsListingsController {
     @GetMapping("/services")
     public Page<ServiceRow> services(@RequestParam(required = false) String q,
                                      @RequestParam(required = false) WorkerOffer.Status status,
-                                     @RequestParam(required = false) WorkerOffer.Category category,
+                                     @RequestParam(required = false) String category,
                                      @RequestParam(required = false) Integer cityId,
                                      @RequestParam(required = false) Boolean byOperators,
                                      @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable,
@@ -127,6 +137,12 @@ public class AdminOpsListingsController {
     @PutMapping("/services/{id}")
     public ServiceView updateService(@PathVariable Long id, @RequestBody ServiceRequest req, Authentication auth) {
         return services.update(id, req, access.current(auth));
+    }
+
+    @DeleteMapping("/services/{id}")
+    @Operation(summary = "Удалить навсегда — старший оператор или администратор")
+    public void deleteService(@PathVariable Long id, Authentication auth) {
+        services.delete(id, access.current(auth));
     }
 
     @PostMapping("/services/{id}/status")

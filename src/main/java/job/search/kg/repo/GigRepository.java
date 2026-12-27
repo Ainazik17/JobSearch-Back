@@ -47,4 +47,5 @@ public interface GigRepository extends JpaRepository<Gig, Long>, org.springframe
 
     List<Gig> findByIsActiveTrue();
 
+    long countByCategory(String category);
 }

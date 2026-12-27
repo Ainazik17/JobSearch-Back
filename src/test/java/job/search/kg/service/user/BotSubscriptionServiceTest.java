@@ -4,6 +4,7 @@ import job.search.kg.entity.Subscription;
 import job.search.kg.entity.User;
 import job.search.kg.repo.SubscriptionRepository;
 import job.search.kg.repo.UserRepository;
+import job.search.kg.service.settings.AppSettings;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -18,7 +19,8 @@ class BotSubscriptionServiceTest {
 
     private final SubscriptionRepository subs = mock(SubscriptionRepository.class);
     private final UserRepository users = mock(UserRepository.class);
-    private final BotSubscriptionService service = new BotSubscriptionService(subs, users);
+    private final AppSettings settings = mock(AppSettings.class);
+    private final BotSubscriptionService service = new BotSubscriptionService(subs, users, settings);
 
     private User user() {
         User u = new User();
@@ -70,6 +72,19 @@ class BotSubscriptionServiceTest {
         var r = service.getSubscriptionStatus(100L);
         assertEquals("FREE", r.getStatus());
         assertFalse(r.getHasActiveSubscription());
+    }
+
+    @Test
+    void freeModeOpensAccessToEveryRegisteredUser() {
+        when(users.findByTelegramId(100L)).thenReturn(Optional.of(user()));
+        when(subs.findActiveSubscription(any(), any())).thenReturn(Optional.empty());
+        assertFalse(service.hasActiveSubscription(100L));
+
+        when(settings.getBool(AppSettings.FREE_MODE)).thenReturn(true);
+        assertTrue(service.hasActiveSubscription(100L));
+        var r = service.getSubscriptionStatus(100L);
+        assertTrue(r.getFreeMode());
+        assertFalse(r.getHasActiveSubscription()); // настоящей подписки нет
     }
 
     @Test

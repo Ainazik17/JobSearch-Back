@@ -42,7 +42,7 @@ public class BotResumeService {
     private final UserRepository userRepository;
     private final CityRepository cityRepository;
     private final CategoryRepository categoryRepository;
-    private final SubcategoryRepository subcategoryRepository;
+    private final job.search.kg.service.ProfessionResolver professionResolver;
     private final ResumeMediaRepository resumeMediaRepository;
     private final MinioStorageService minioStorageService;
     private final FreeAccessTrackingRepository freeAccessTrackingRepository;
@@ -90,8 +90,7 @@ public class BotResumeService {
         Category category = categoryRepository.findById(request.getCategoryId())
                 .orElseThrow(() -> new ResourceNotFoundException("Категория не найдена"));
 
-        Subcategory subcategory = subcategoryRepository.findById(request.getSubcategoryId())
-                .orElseThrow(() -> new ResourceNotFoundException("Подкатегория не найдена"));
+        Subcategory subcategory = professionResolver.resolve(category, request.getSubcategoryId());
 
         Resume resume = new Resume();
         resume.setUser(user);
@@ -200,16 +199,16 @@ public class BotResumeService {
             resume.setCity(city);
         }
 
-        if (request.getCategoryId() != null && !resume.getCategory().getId().equals(request.getCategoryId())) {
-            Category category = categoryRepository.findById(request.getCategoryId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Категория не найдена"));
-            resume.setCategory(category);
+        boolean categoryChanged = request.getCategoryId() != null && request.getCategoryId() > 0
+                && !resume.getCategory().getId().equals(request.getCategoryId());
+        if (categoryChanged) {
+            resume.setCategory(categoryRepository.findById(request.getCategoryId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Категория не найдена")));
         }
-
-        if (request.getSubcategoryId() != null && !resume.getSubcategory().getId().equals(request.getSubcategoryId())) {
-            Subcategory subcategory = subcategoryRepository.findById(request.getSubcategoryId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Подкатегория не найдена"));
-            resume.setSubcategory(subcategory);
+        // профессию прислали — ставим её; сменили только категорию — «Другое» новой категории
+        boolean professionGiven = request.getSubcategoryId() != null && request.getSubcategoryId() > 0;
+        if (professionGiven || categoryChanged) {
+            resume.setSubcategory(professionResolver.resolve(resume.getCategory(), request.getSubcategoryId()));
         }
 
         if (request.getName() != null) {

@@ -7,6 +7,7 @@ import job.search.kg.entity.Payment;
 import job.search.kg.entity.Subscription;
 import job.search.kg.entity.User;
 import job.search.kg.repo.PaymentRepository;
+import job.search.kg.exceptions.ConflictException;
 import job.search.kg.repo.SubscriptionRepository;
 import job.search.kg.repo.UserRepository;
 import job.search.kg.service.pro.ProPlans;
@@ -134,6 +135,7 @@ public class PaymentService {
         if (telegramId == null || planType == null) {
             throw new IllegalArgumentException("telegramId and planType are required");
         }
+        requirePaidMode();
         ProPlans.Plan plan = ProPlans.forSale(planType);
 
         User user = userRepository.findByTelegramId(telegramId)
@@ -210,6 +212,7 @@ public class PaymentService {
         if (telegramId == null) {
             throw new IllegalArgumentException("telegramId and planType are required");
         }
+        requirePaidMode();
 
         // 2. Проверяем пользователя
         User user = userRepository.findByTelegramId(telegramId)
@@ -299,5 +302,12 @@ public class PaymentService {
                 .createdAt(payment.getCreatedAt())
                 .paidAt(payment.getCompletedAt())
                 .build();
+    }
+
+    /** В бесплатном режиме новые платежи не создаём (в т.ч. из старых версий приложения) */
+    private void requirePaidMode() {
+        if (botSubscriptionService.isFreeMode()) {
+            throw new ConflictException("Сейчас все функции WORK KG бесплатны — платить не нужно");
+        }
     }
 }

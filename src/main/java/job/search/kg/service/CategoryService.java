@@ -37,7 +37,11 @@ public class CategoryService {
             language = User.Language.RU;
         }
         // Получаем все активные сферы
-        List<Sphere> spheres = sphereRepository.findByIsActive(true);
+        // Сферу без видимых категорий не показываем: в ней нечего выбрать
+        java.util.Set<Integer> filled = categoryRepository.findSphereIdsWithActiveCategories();
+        List<Sphere> spheres = sphereRepository.findByIsActive(true).stream()
+                .filter(s -> filled.contains(s.getId()))
+                .sorted(java.util.Comparator.comparing(Sphere::getId)).toList();
 
         // Преобразуем в CustomResponse с учетом языка
         return spheres.stream()
@@ -60,7 +64,7 @@ public class CategoryService {
         }
         List<Category> categories = categoryRepository.findBySphereIdAndIsActive(sphereId, true);
 
-        return categories.stream().map(category -> {
+        return categories.stream().sorted(java.util.Comparator.comparing(Category::getId)).map(category -> {
             return CustomResponse.builder()
                     .id(category.getId())
                     .name(getNameByLanguage(category, user != null ? user.getLanguage() : User.Language.RU))

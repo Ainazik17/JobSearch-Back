@@ -8,6 +8,8 @@ import java.time.LocalDateTime;
 @Data
 public class SubscriptionStatusResponse {
     private Boolean hasActiveSubscription;
+    /** Бесплатный режим: всё открыто всем, PRO и цены в приложении скрыты */
+    private Boolean freeMode;
     /** FREE или PRO */
     private String status;
     private Subscription.PlanType planType;

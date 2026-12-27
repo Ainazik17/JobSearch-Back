@@ -97,7 +97,7 @@ public final class OpsDtos {
     // ---------- Разовые задания (ТЗ, п. 6) ----------
 
     /** companyId — заказчик из «Работодателей»; без него — owner (найденный или новый по телефону) */
-    public record GigRequest(Long companyId, Owner owner, String title, job.search.kg.entity.Gig.Category category,
+    public record GigRequest(Long companyId, Owner owner, String title, String category,
                              String description, Integer cityId, String district, String address, java.time.LocalDate workDate,
                              String timeText, Integer peopleCount, Integer pay, job.search.kg.entity.Gig.PayUnit payUnit,
                              Boolean urgent, String phone, String requirements, String consentMethod, Boolean consentConfirmed) {
@@ -117,7 +117,7 @@ public final class OpsDtos {
 
     // ---------- Услуги (ТЗ, п. 7) ----------
 
-    public record ServiceRequest(Long companyId, Owner owner, String title, job.search.kg.entity.WorkerOffer.Category category,
+    public record ServiceRequest(Long companyId, Owner owner, String title, String category,
                                  String description, String displayName, Integer cityId, String district, String phone,
                                  Integer price, job.search.kg.entity.WorkerOffer.PriceUnit priceUnit, String experience,
                                  List<String> days, String scheduleNote, List<String> skills,
@@ -142,6 +142,6 @@ public final class OpsDtos {
                             Short communication, String text, String status, LocalDateTime at) {
     }
 
-    public record CategoryRef(String code, String title) {
+    public record CategoryRef(String code, String title, boolean active) {
     }
 }

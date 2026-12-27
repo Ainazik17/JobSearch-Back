@@ -15,6 +15,21 @@ import java.util.List;
 public class CategoryController {
 
     private final CategoryService categoryService;
+    private final job.search.kg.service.listing.ListingCategories listingCategories;
+
+    public record ListingOption(String code, String title) {
+    }
+
+    /** Категории разовых работ (gig) и услуг (service) для приложения — только видимые */
+    @GetMapping("/listing")
+    public java.util.Map<String, List<ListingOption>> listing() {
+        return java.util.Map.of("gig", options(job.search.kg.entity.ListingPhoto.Kind.GIG),
+                "service", options(job.search.kg.entity.ListingPhoto.Kind.SERVICE));
+    }
+
+    private List<ListingOption> options(job.search.kg.entity.ListingPhoto.Kind kind) {
+        return listingCategories.active(kind).stream().map(c -> new ListingOption(c.code(), c.title())).toList();
+    }
 
     @GetMapping("/sphere/{telegramId}")
     public ResponseEntity<List<CustomResponse>> getAllSpheres(

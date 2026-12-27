@@ -31,4 +31,5 @@ public interface WorkerOfferRepository extends JpaRepository<WorkerOffer, Long>,
 
     List<WorkerOffer> findByIsActiveTrue();
 
+    long countByCategory(String category);
 }

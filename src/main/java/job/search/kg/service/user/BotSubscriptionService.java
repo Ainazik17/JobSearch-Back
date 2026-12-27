@@ -9,6 +9,7 @@ import job.search.kg.exceptions.ResourceNotFoundException;
 import job.search.kg.repo.SubscriptionRepository;
 import job.search.kg.repo.UserRepository;
 import job.search.kg.service.pro.ProPlans;
+import job.search.kg.service.settings.AppSettings;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -25,16 +26,25 @@ public class BotSubscriptionService {
 
     private final SubscriptionRepository subscriptionRepository;
     private final UserRepository userRepository;
+    private final AppSettings settings;
+
+    /** Бесплатный режим (Настройки → Тарифы): платный доступ открыт всем */
+    public boolean isFreeMode() {
+        return settings.getBool(AppSettings.FREE_MODE);
+    }
 
     /** Итог активации/продления: какая подписка, была ли до этого активной, конец до и после */
     public record Activation(Subscription subscription, boolean renewal,
                              LocalDateTime endDateBefore, LocalDateTime endDateAfter) {
     }
 
+    /** Есть ли доступ к платным функциям: действующий PRO или бесплатный режим */
     @Transactional(readOnly = true)
     public boolean hasActiveSubscription(Long telegramId) {
         User user = userRepository.findByTelegramId(telegramId)
                 .orElseThrow(() -> new ResourceNotFoundException("Пользователь не найден"));
+
+        if (isFreeMode()) return true;
 
         Optional<Subscription> subscription = subscriptionRepository
                 .findActiveSubscription(user, LocalDateTime.now());
@@ -51,6 +61,7 @@ public class BotSubscriptionService {
         Optional<Subscription> activeSubscription = subscriptionRepository.findActiveSubscription(user, now);
 
         SubscriptionStatusResponse response = new SubscriptionStatusResponse();
+        response.setFreeMode(isFreeMode());
 
         if (activeSubscription.isPresent()) {
             Subscription sub = activeSubscription.get();

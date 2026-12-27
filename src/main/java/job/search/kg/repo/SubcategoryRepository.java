@@ -11,4 +11,8 @@ import java.util.List;
 public interface SubcategoryRepository extends JpaRepository<Subcategory, Integer> {
 
     List<Subcategory> findByCategoryIdAndIsActive(Integer categoryId, Boolean isActive);
+
+    List<Subcategory> findByCategoryId(Integer categoryId);
+
+    java.util.Optional<Subcategory> findFirstByCategoryIdAndNameRuIgnoreCaseOrderByIdAsc(Integer categoryId, String nameRu);
 }

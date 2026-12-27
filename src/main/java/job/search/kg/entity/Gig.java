@@ -84,9 +84,9 @@ public class Gig {
 
     // ---------- Админка (ТЗ, п. 6) ----------
 
-    @Enumerated(EnumType.STRING)
+    /** Код из listing_categories (kind = GIG) */
     @Column(name = "category", length = 30)
-    private Category category;
+    private String category;
 
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
@@ -114,9 +114,6 @@ public class Gig {
     private LocalDateTime consentConfirmedAt;
 
     public enum PayUnit { TOTAL, HOUR, SHIFT }
-
-    /** Категории из ТЗ (п. 6) */
-    public enum Category { LOADERS, CONSTRUCTION, CLEANING, COURIER, REPAIR, HOUSEHOLD, PROMO, EVENTS, AGRO, DRIVERS, ONLINE, OTHER }
 
     /**
      * NEW — новое (черновик оператора), PENDING_REVIEW — ждёт проверки старшего, ACTIVE — в ленте,

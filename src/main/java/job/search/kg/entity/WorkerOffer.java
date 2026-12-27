@@ -75,9 +75,9 @@ public class WorkerOffer {
     @Column(name = "title")
     private String title;
 
-    @Enumerated(EnumType.STRING)
+    /** Код из listing_categories (kind = SERVICE) */
     @Column(name = "category", length = 30)
-    private Category category;
+    private String category;
 
     /** Имя специалиста или название компании (иначе — имя из профиля) */
     @Column(name = "display_name")
@@ -107,12 +107,6 @@ public class WorkerOffer {
     private LocalDateTime consentConfirmedAt;
 
     public enum PriceUnit { HOUR, VISIT, SHIFT }
-
-    /** Категории из ТЗ (п. 7) */
-    public enum Category {
-        ELECTRIC, PLUMBING, BUILDING, PAINTING, INSULATION, FACADE, RENOVATION, AUTO,
-        FURNITURE, MOVING, CLEANING, TUTORING, COMPUTER, PHOTO_VIDEO, BEAUTY, OTHER
-    }
 
     public enum Status { DRAFT, PENDING_REVIEW, PUBLISHED, PAUSED, ARCHIVED, REJECTED, BLOCKED }
 }

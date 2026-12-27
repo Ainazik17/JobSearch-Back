@@ -48,13 +48,14 @@ public class OperatorGigService {
     private final ListingMediaService media;
     private final AuditService audit;
     private final GigNotificationService notifications;
+    private final ListingCategories categories;
 
     @Transactional(readOnly = true)
-    public Page<GigRow> list(String q, Gig.Status status, Gig.Category category, Integer cityId, Boolean byOperators, Pageable pageable) {
+    public Page<GigRow> list(String q, Gig.Status status, String category, Integer cityId, Boolean byOperators, Pageable pageable) {
         Specification<Gig> spec = (root, query, cb) -> {
             List<Predicate> p = new ArrayList<>();
             if (status != null) p.add(cb.equal(root.get("status"), status));
-            if (category != null) p.add(cb.equal(root.get("category"), category));
+            if (category != null && !category.isBlank()) p.add(cb.equal(root.get("category"), category));
             if (cityId != null) p.add(cb.equal(root.get("city").get("id"), cityId));
             if (Boolean.TRUE.equals(byOperators)) p.add(cb.isNotNull(root.get("createdByAdminId")));
             if (q != null && !q.isBlank()) {
@@ -171,6 +172,16 @@ public class OperatorGigService {
         return view(g);
     }
 
+    /** Удалить навсегда вместе с фото и откликами. Обычно достаточно архива — поэтому только старший */
+    @Transactional
+    public void delete(Long id, Admin by) {
+        StaffAccess.requireSenior(by);
+        Gig g = gig(id);
+        media.purge(KIND, id);
+        gigRepository.delete(g);
+        audit.log(by, "GIG_DELETE", "GIG", id, "«" + g.getTitle() + "» удалено навсегда");
+    }
+
     @Transactional
     public GigView addPhoto(Long id, MultipartFile file, Admin by) throws Exception {
         Gig g = gig(id);
@@ -197,7 +208,7 @@ public class OperatorGigService {
 
     private void apply(Gig g, GigRequest req, User owner, boolean checkDate) {
         if (req.title() == null || req.title().isBlank()) throw new IllegalArgumentException("Укажите название задания");
-        if (req.category() == null) throw new IllegalArgumentException("Выберите категорию");
+        String category = categories.require(KIND, req.category(), g.getCategory());
         if (req.cityId() == null) throw new IllegalArgumentException("Укажите город");
         if (req.address() == null || req.address().isBlank()) throw new IllegalArgumentException("Укажите адрес");
         if (req.workDate() == null) throw new IllegalArgumentException("Укажите дату выполнения");
@@ -213,7 +224,7 @@ public class OperatorGigService {
         if (phone == null) throw new IllegalArgumentException("Укажите контактный номер");
 
         g.setTitle(req.title().trim());
-        g.setCategory(req.category());
+        g.setCategory(category);
         g.setDescription(trim(req.description()));
         g.setCity(cityRepository.findById(req.cityId()).orElseThrow(() -> new ResourceNotFoundException("Город не найден")));
         g.setDistrict(trim(req.district()));
@@ -248,7 +259,7 @@ public class OperatorGigService {
     private Map<String, Object> snapshot(Gig g) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("Название", g.getTitle());
-        m.put("Категория", ListingCategories.title(g.getCategory()));
+        m.put("Категория", categories.title(KIND, g.getCategory()));
         m.put("Описание", g.getDescription());
         m.put("Город", g.getCity() == null ? null : g.getCity().getNameRu());
         m.put("Район", g.getDistrict());
@@ -277,8 +288,8 @@ public class OperatorGigService {
     }
 
     private GigRow row(Gig g, Map<Long, Long> counts, Map<Long, String> names) {
-        return new GigRow(g.getId(), g.getTitle(), g.getCategory() == null ? null : g.getCategory().name(),
-                ListingCategories.title(g.getCategory()), g.getCity() == null ? null : g.getCity().getNameRu(), g.getWorkDate(),
+        return new GigRow(g.getId(), g.getTitle(), g.getCategory(),
+                categories.title(KIND, g.getCategory()), g.getCity() == null ? null : g.getCity().getNameRu(), g.getWorkDate(),
                 g.getPay(), g.getPayUnit(), g.getStatus(), Boolean.TRUE.equals(g.getIsActive()), counts.getOrDefault(g.getId(), 0L),
                 OperatorPeopleService.person(g.getUser()), g.getCreatedByAdminId(),
                 g.getCreatedByAdminId() == null ? null : names.get(g.getCreatedByAdminId()), g.getCreatedAt());

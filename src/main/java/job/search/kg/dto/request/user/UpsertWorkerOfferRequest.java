@@ -13,6 +13,10 @@ public class UpsertWorkerOfferRequest {
     @Size(max = 8, message = "Можно выбрать до 8")
     private List<@NotBlank @Size(max = 80) String> skills;
 
+    /** Код категории из GET /api/categories/listing; старые версии приложения не присылают */
+    @Size(max = 30)
+    private String category;
+
     @NotNull(message = "Укажите цену")
     @Min(value = 1, message = "Укажите цену")
     private Integer price;

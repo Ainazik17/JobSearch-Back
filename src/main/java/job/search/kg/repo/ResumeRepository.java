@@ -47,4 +47,14 @@ public interface ResumeRepository extends JpaRepository<Resume, Long>, JpaSpecif
 
     List<Resume> findByIsActiveTrue();
 
+    // ---------- Сколько объявлений в категориях и профессиях ----------
+    long countByCategoryId(Integer categoryId);
+
+    long countBySubcategoryId(Integer subcategoryId);
+
+    @Query("SELECT r.category.id, COUNT(r) FROM Resume r GROUP BY r.category.id")
+    List<Object[]> countByCategories();
+
+    @Query("SELECT r.subcategory.id, COUNT(r) FROM Resume r GROUP BY r.subcategory.id")
+    List<Object[]> countBySubcategories();
 }

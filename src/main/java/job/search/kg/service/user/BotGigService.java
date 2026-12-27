@@ -40,6 +40,7 @@ public class BotGigService {
     private final ContactRelayService contactRelayService;
     private final job.search.kg.service.listing.ListingMediaService media;
     private final job.search.kg.service.moderation.OwnerGuard ownerGuard;
+    private final job.search.kg.service.listing.ListingCategories categories;
 
     @Transactional
     public GigResponse create(Long telegramId, CreateGigRequest req) {
@@ -64,6 +65,9 @@ public class BotGigService {
         gig.setUser(user);
         gig.setCity(city);
         gig.setTitle(req.getTitle().trim());
+        if (req.getCategory() != null && !req.getCategory().isBlank()) {
+            gig.setCategory(categories.require(job.search.kg.entity.ListingPhoto.Kind.GIG, req.getCategory(), null));
+        }
         gig.setWorkDate(req.getWorkDate());
         gig.setTimeText(req.getTimeText());
         gig.setPay(req.getPay());
@@ -87,11 +91,11 @@ public class BotGigService {
         return toResponse(gig, telegramId, null, null);
     }
 
-    /** Лента «Сегодня и завтра» */
+    /** Лента: задания с сегодняшнего дня на days дней вперёд (1 — «Сегодня и завтра») */
     @Transactional(readOnly = true)
-    public List<GigResponse> feed(Long viewerTelegramId, Integer cityId, Double lat, Double lon) {
+    public List<GigResponse> feed(Long viewerTelegramId, Integer cityId, Double lat, Double lon, int days) {
         LocalDate today = LocalDate.now(BISHKEK);
-        return gigRepository.findFeed(today, today.plusDays(1), cityId).stream()
+        return gigRepository.findFeed(today, today.plusDays(Math.min(Math.max(days, 1), 60)), cityId).stream()
                 .map(g -> toResponse(g, viewerTelegramId, lat, lon))
                 .toList();
     }
@@ -249,8 +253,8 @@ public class BotGigService {
         r.setCreatedAt(g.getCreatedAt());
         r.setVoiceUrl(voiceNoteService.resolve(g.getVoiceUrl()));
         r.setVoiceDuration(g.getVoiceUrl() == null ? null : g.getVoiceDuration());
-        r.setCategory(g.getCategory() == null ? null : g.getCategory().name());
-        r.setCategoryTitle(job.search.kg.service.listing.ListingCategories.title(g.getCategory()));
+        r.setCategory(g.getCategory());
+        r.setCategoryTitle(categories.title(job.search.kg.entity.ListingPhoto.Kind.GIG, g.getCategory()));
         r.setDescription(g.getDescription());
         r.setDistrict(g.getDistrict());
         r.setRequirements(g.getRequirements());

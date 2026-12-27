@@ -31,6 +31,7 @@ public class BotWorkerOfferService {
     private final job.search.kg.service.listing.ListingMediaService media;
     private final job.search.kg.repo.DealRepository dealRepository;
     private final job.search.kg.service.moderation.OwnerGuard ownerGuard;
+    private final job.search.kg.service.listing.ListingCategories categories;
 
     /** Создать или обновить «Мои услуги» (одна карточка на пользователя) */
     @Transactional
@@ -46,6 +47,9 @@ public class BotWorkerOfferService {
         if (wantActive) job.search.kg.service.moderation.OwnerGuard.requireNotBanned(user);
         offer.setUser(user);
         offer.setCity(city);
+        if (req.getCategory() != null && !req.getCategory().isBlank()) {
+            offer.setCategory(categories.require(job.search.kg.entity.ListingPhoto.Kind.SERVICE, req.getCategory(), offer.getCategory()));
+        }
         offer.setSkills(String.join(WorkerOffer.SKILL_SEPARATOR, req.getSkills().stream()
                 .map(String::trim).filter(s -> !s.isEmpty()).distinct().toList()));
         offer.setPrice(req.getPrice());
@@ -163,8 +167,8 @@ public class BotWorkerOfferService {
         r.setMine(u.getTelegramId().equals(viewerTelegramId));
         r.setCreatedAt(o.getCreatedAt());
         r.setTitle(o.getTitle());
-        r.setCategory(o.getCategory() == null ? null : o.getCategory().name());
-        r.setCategoryTitle(job.search.kg.service.listing.ListingCategories.title(o.getCategory()));
+        r.setCategory(o.getCategory());
+        r.setCategoryTitle(categories.title(job.search.kg.entity.ListingPhoto.Kind.SERVICE, o.getCategory()));
         r.setExperience(o.getExperience());
         r.setScheduleNote(o.getScheduleNote());
         r.setPriceNegotiable(o.getPrice() == null);

@@ -187,6 +187,7 @@ public class BotPointsService {
 
     @Transactional
     public void purchaseSubscriptionWithPoints(Long telegramId, Subscription.PlanType subscriptionType) {
+        // В бесплатном режиме тоже true — баллы за подписку не списываем
         if (botSubscriptionService.hasActiveSubscription(telegramId)) {
             throw new IllegalStateException("У вас уже есть активная подписка");
         }

@@ -30,8 +30,9 @@ public class BotGigController {
     public List<GigResponse> feed(@RequestParam Long telegramId,
                                   @RequestParam(required = false) Integer cityId,
                                   @RequestParam(required = false) Double lat,
-                                  @RequestParam(required = false) Double lon) {
-        return gigService.feed(telegramId, cityId, lat, lon);
+                                  @RequestParam(required = false) Double lon,
+                                  @RequestParam(defaultValue = "1") int days) {
+        return gigService.feed(telegramId, cityId, lat, lon, days);
     }
 
     /** «Надёжные заказчики» */

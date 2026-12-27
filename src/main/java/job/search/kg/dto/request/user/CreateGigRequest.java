@@ -14,6 +14,10 @@ public class CreateGigRequest {
     @Size(min = 3, max = 255, message = "Опишите задание — минимум 10 символов")
     private String title;
 
+    /** Код категории из GET /api/categories/listing; старые версии приложения не присылают */
+    @Size(max = 30)
+    private String category;
+
     @NotNull(message = "Выберите дату")
     private LocalDate workDate;
 

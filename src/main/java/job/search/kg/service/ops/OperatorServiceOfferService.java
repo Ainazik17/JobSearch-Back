@@ -45,14 +45,15 @@ public class OperatorServiceOfferService {
     private final OperatorResumeService resumes; // имена сотрудников
     private final ListingMediaService media;
     private final AuditService audit;
+    private final ListingCategories categories;
 
     @Transactional(readOnly = true)
-    public Page<ServiceRow> list(String q, WorkerOffer.Status status, WorkerOffer.Category category, Integer cityId,
+    public Page<ServiceRow> list(String q, WorkerOffer.Status status, String category, Integer cityId,
                                  Boolean byOperators, Pageable pageable) {
         Specification<WorkerOffer> spec = (root, query, cb) -> {
             List<Predicate> p = new ArrayList<>();
             if (status != null) p.add(cb.equal(root.get("status"), status));
-            if (category != null) p.add(cb.equal(root.get("category"), category));
+            if (category != null && !category.isBlank()) p.add(cb.equal(root.get("category"), category));
             if (cityId != null) p.add(cb.equal(root.get("city").get("id"), cityId));
             if (Boolean.TRUE.equals(byOperators)) p.add(cb.isNotNull(root.get("createdByAdminId")));
             if (q != null && !q.isBlank()) {
@@ -158,6 +159,16 @@ public class OperatorServiceOfferService {
         return view(o);
     }
 
+    /** Удалить навсегда вместе с фото и заявками. Обычно достаточно скрыть — поэтому только старший */
+    @Transactional
+    public void delete(Long id, Admin by) {
+        StaffAccess.requireSenior(by);
+        WorkerOffer o = offer(id);
+        media.purge(KIND, id);
+        offerRepository.delete(o);
+        audit.log(by, "SERVICE_DELETE", "SERVICE", id, "«" + label(o) + "» удалена навсегда");
+    }
+
     @Transactional
     public ServiceView addPhoto(Long id, MultipartFile file, Admin by) throws Exception {
         WorkerOffer o = offer(id);
@@ -184,7 +195,7 @@ public class OperatorServiceOfferService {
 
     private void apply(WorkerOffer o, ServiceRequest req, User owner) {
         if (req.title() == null || req.title().isBlank()) throw new IllegalArgumentException("Укажите название услуги");
-        if (req.category() == null) throw new IllegalArgumentException("Выберите категорию");
+        String category = categories.require(KIND, req.category(), o.getCategory());
         if (req.cityId() == null) throw new IllegalArgumentException("Укажите город");
         if (req.price() != null && req.price() < 1) throw new IllegalArgumentException("Стоимость больше нуля или «Договорная»");
         List<String> days = req.days() == null ? List.of() : req.days().stream().filter(DAYS::contains).distinct()
@@ -200,7 +211,7 @@ public class OperatorServiceOfferService {
         if (skillsJoined.length() > 1000) throw new IllegalArgumentException("Слишком много навыков");
 
         o.setTitle(req.title().trim());
-        o.setCategory(req.category());
+        o.setCategory(category);
         o.setAbout(OperatorGigService.trim(req.description()));
         o.setDisplayName(OperatorGigService.trim(req.displayName()));
         o.setCity(cityRepository.findById(req.cityId()).orElseThrow(() -> new ResourceNotFoundException("Город не найден")));
@@ -237,7 +248,7 @@ public class OperatorServiceOfferService {
     private Map<String, Object> snapshot(WorkerOffer o) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("Название", o.getTitle());
-        m.put("Категория", ListingCategories.title(o.getCategory()));
+        m.put("Категория", categories.title(KIND, o.getCategory()));
         m.put("Описание", o.getAbout());
         m.put("Имя / компания", o.getDisplayName());
         m.put("Город", o.getCity() == null ? null : o.getCity().getNameRu());
@@ -280,8 +291,8 @@ public class OperatorServiceOfferService {
         String name = o.getDisplayName() != null ? o.getDisplayName()
                 : (Objects.toString(u.getFirstName(), "") + " " + Objects.toString(u.getLastName(), "")).trim();
         double[] r = ratings.get(u.getId());
-        return new ServiceRow(o.getId(), label(o), o.getCategory() == null ? null : o.getCategory().name(),
-                ListingCategories.title(o.getCategory()), name.isEmpty() ? null : name,
+        return new ServiceRow(o.getId(), label(o), o.getCategory(),
+                categories.title(KIND, o.getCategory()), name.isEmpty() ? null : name,
                 o.getCity() == null ? null : o.getCity().getNameRu(), priceText(o), o.getStatus(), Boolean.TRUE.equals(o.getIsActive()),
                 counts.getOrDefault(o.getId(), 0L), r == null || Double.isNaN(r[0]) ? null : Math.round(r[0] * 10) / 10.0,
                 r == null ? 0 : (int) r[1], OperatorPeopleService.person(u), o.getCreatedByAdminId(),

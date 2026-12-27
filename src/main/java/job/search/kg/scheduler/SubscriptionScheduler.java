@@ -4,6 +4,7 @@ import job.search.kg.entity.Subscription;
 import job.search.kg.entity.User;
 import job.search.kg.repo.SubscriptionRepository;
 import job.search.kg.service.pro.ProNotifications;
+import job.search.kg.service.user.BotSubscriptionService;
 import job.search.kg.util.AfterCommit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,6 +27,7 @@ public class SubscriptionScheduler {
 
     private final SubscriptionRepository subscriptionRepository;
     private final ProNotifications notifications;
+    private final BotSubscriptionService subscriptionService;
 
     @Scheduled(cron = "0 5 * * * ?") // каждый час
     @Transactional
@@ -34,8 +36,11 @@ public class SubscriptionScheduler {
         List<Subscription> expired = subscriptionRepository.findExpiredStillActive(now);
         if (expired.isEmpty()) return;
 
+        // В бесплатном режиме не пишем «PRO закончился, продлите» — доступ остаётся
+        boolean notify = !subscriptionService.isFreeMode();
         for (Subscription sub : expired) {
             sub.setIsActive(false);
+            if (!notify) continue;
             User user = sub.getUser();
             // Сообщаем, только если у пользователя не осталось другой действующей подписки
             if (subscriptionRepository.findActiveSubscription(user, now).filter(s -> !s.getId().equals(sub.getId())).isEmpty()) {

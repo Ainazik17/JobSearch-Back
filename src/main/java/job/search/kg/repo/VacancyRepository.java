@@ -74,4 +74,14 @@ public interface VacancyRepository extends JpaRepository<Vacancy, Long>, JpaSpec
 
     List<Vacancy> findByIsActiveTrue();
 
+    // ---------- Сколько объявлений в категориях и профессиях ----------
+    long countByCategoryId(Integer categoryId);
+
+    long countBySubcategoryId(Integer subcategoryId);
+
+    @Query("SELECT v.category.id, COUNT(v) FROM Vacancy v GROUP BY v.category.id")
+    List<Object[]> countByCategories();
+
+    @Query("SELECT v.subcategory.id, COUNT(v) FROM Vacancy v GROUP BY v.subcategory.id")
+    List<Object[]> countBySubcategories();
 }

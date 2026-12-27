@@ -16,4 +16,11 @@ public interface CategoryRepository extends JpaRepository<Category, Integer> {
             @Param("sphereId") Integer sphereId,
             @Param("isActive") Boolean isActive
     );
+
+    @Query("SELECT DISTINCT c.sphere.id FROM Category c WHERE c.isActive = true AND c.sphere IS NOT NULL")
+    java.util.Set<Integer> findSphereIdsWithActiveCategories();
+
+    List<Category> findBySphereId(Integer sphereId);
+
+    long countBySphereId(Integer sphereId);
 }
