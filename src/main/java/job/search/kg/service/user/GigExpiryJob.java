@@ -16,12 +16,16 @@ import java.time.ZoneId;
 @RequiredArgsConstructor
 public class GigExpiryJob {
 
+    /** Сколько дней висит задание без точной даты */
+    private static final int UNDATED_DAYS = 30;
+
     private final GigRepository gigRepository;
 
     @Scheduled(cron = "0 5 * * * *", zone = "Asia/Bishkek")
     @Transactional
     public void closePastGigs() {
-        int n = gigRepository.deactivateBefore(LocalDate.now(ZoneId.of("Asia/Bishkek")));
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Bishkek"));
+        int n = gigRepository.deactivateBefore(today, today.minusDays(UNDATED_DAYS).atStartOfDay());
         if (n > 0) log.info("Closed {} past gigs", n);
     }
 }

@@ -36,13 +36,15 @@ public class Gig {
     @Column(name = "title", nullable = false)
     private String title;
 
-    @Column(name = "work_date", nullable = false)
+    /** null — без точной даты («по договорённости»): снимается через 30 дней после создания */
+    @Column(name = "work_date")
     private LocalDate workDate;
 
     @Column(name = "time_text", length = 120)
     private String timeText;
 
-    @Column(name = "pay", nullable = false)
+    /** null — «Договорная» */
+    @Column(name = "pay")
     private Integer pay;
 
     @Enumerated(EnumType.STRING)

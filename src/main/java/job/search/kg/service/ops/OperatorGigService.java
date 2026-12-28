@@ -152,7 +152,7 @@ public class OperatorGigService {
             default -> throw new IllegalArgumentException("Неизвестное действие");
         };
         if (next == Gig.Status.ACTIVE) {
-            if (g.getWorkDate().isBefore(LocalDate.now(BISHKEK))) {
+            if (g.getWorkDate() != null && g.getWorkDate().isBefore(LocalDate.now(BISHKEK))) {
                 throw new ConflictException("Дата задания прошла — измените дату и опубликуйте снова");
             }
             // уже откликались — сразу «Есть отклики»
@@ -211,13 +211,16 @@ public class OperatorGigService {
         String category = categories.require(KIND, req.category(), g.getCategory());
         if (req.cityId() == null) throw new IllegalArgumentException("Укажите город");
         if (req.address() == null || req.address().isBlank()) throw new IllegalArgumentException("Укажите адрес");
-        if (req.workDate() == null) throw new IllegalArgumentException("Укажите дату выполнения");
+        // без даты и суммы — только у заданий, которые уже такие (импорт: «по договорённости»)
+        boolean undated = g.getId() != null && g.getWorkDate() == null && req.workDate() == null;
+        boolean noPay = g.getId() != null && g.getPay() == null && req.pay() == null;
+        if (req.workDate() == null && !undated) throw new IllegalArgumentException("Укажите дату выполнения");
         LocalDate today = LocalDate.now(BISHKEK);
-        if (checkDate && req.workDate().isBefore(today)) throw new IllegalArgumentException("Дата уже прошла");
-        if (checkDate && req.workDate().isAfter(today.plusDays(60))) {
+        if (checkDate && !undated && req.workDate().isBefore(today)) throw new IllegalArgumentException("Дата уже прошла");
+        if (checkDate && !undated && req.workDate().isAfter(today.plusDays(60))) {
             throw new IllegalArgumentException("Разовое задание — не дальше чем на 2 месяца вперёд");
         }
-        if (req.pay() == null || req.pay() < 1) throw new IllegalArgumentException("Укажите оплату");
+        if (!noPay && (req.pay() == null || req.pay() < 1)) throw new IllegalArgumentException("Укажите оплату");
         int peopleCount = req.peopleCount() == null ? 1 : req.peopleCount();
         if (peopleCount < 1 || peopleCount > 999) throw new IllegalArgumentException("Исполнителей — от 1 до 999");
         String phone = UserContactService.normalize(req.phone() != null && !req.phone().isBlank() ? req.phone() : owner.getPhone());

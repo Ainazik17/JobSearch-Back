@@ -434,7 +434,7 @@ public class BotDealService {
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM", Locale.forLanguageTag("ru"));
 
     private static String whenText(Deal d) {
-        if (d.getGig() != null) return d.getGig().getWorkDate().format(DAY);
+        if (d.getGig() != null && d.getGig().getWorkDate() != null) return d.getGig().getWorkDate().format(DAY);
         LocalDateTime t = d.getConfirmedAt() != null ? d.getConfirmedAt() : d.getCreatedAt();
         return t == null ? "" : t.format(DAY);
     }

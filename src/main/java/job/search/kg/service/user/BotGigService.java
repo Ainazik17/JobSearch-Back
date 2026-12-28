@@ -105,14 +105,15 @@ public class BotGigService {
     public List<job.search.kg.dto.response.GigCustomerResponse> topCustomers(Long viewerTelegramId, int limit) {
         LocalDate today = LocalDate.now(BISHKEK);
         java.util.Map<Long, List<Gig>> byUser = gigRepository.findSince(today.minusDays(90).atStartOfDay()).stream()
+                .filter(g -> !g.getUser().isPlaceholder())
                 .collect(java.util.stream.Collectors.groupingBy(g -> g.getUser().getId()));
         return byUser.values().stream()
                 .map(gigs -> {
                     User u = gigs.get(0).getUser();
                     var company = companyRepository.findByUserId(u.getId()).orElse(null);
                     List<GigResponse> open = gigs.stream()
-                            .filter(g -> Boolean.TRUE.equals(g.getIsActive()) && !g.getWorkDate().isBefore(today))
-                            .sorted(java.util.Comparator.comparing(Gig::getWorkDate))
+                            .filter(g -> Boolean.TRUE.equals(g.getIsActive()) && !past(g, today))
+                            .sorted(java.util.Comparator.comparing(Gig::getWorkDate, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
                             .map(g -> toResponse(g, viewerTelegramId, null, null))
                             .toList();
                     String cover = null;
@@ -185,7 +186,7 @@ public class BotGigService {
         // после «на исправление» / отклонения модератором — повторная проверка
         if (active && (gig.getStatus() == Gig.Status.REJECTED
                 || (gig.getStatus() == Gig.Status.ARCHIVED && gig.getStatusComment() != null))) {
-            if (gig.getWorkDate().isBefore(LocalDate.now(BISHKEK))) {
+            if (past(gig, LocalDate.now(BISHKEK))) {
                 throw new IllegalArgumentException("Дата задания уже прошла — создайте новое");
             }
             gig.setStatus(Gig.Status.PENDING_REVIEW);
@@ -193,7 +194,7 @@ public class BotGigService {
             ownerGuard.resubmitted(gig.getUser(), "Задание «" + gig.getTitle() + "» отправлено");
             return toResponse(gigRepository.save(gig), telegramId, null, null);
         }
-        if (active && gig.getWorkDate().isBefore(LocalDate.now(BISHKEK))) {
+        if (active && past(gig, LocalDate.now(BISHKEK))) {
             throw new IllegalArgumentException("Дата задания уже прошла — создайте новое");
         }
         gig.setIsActive(active);
@@ -211,6 +212,11 @@ public class BotGigService {
         Gig gig = owned(id, telegramId);
         media.purge(job.search.kg.entity.ListingPhoto.Kind.GIG, gig.getId());
         gigRepository.delete(gig);
+    }
+
+    /** Дата прошла; у задания без точной даты — никогда */
+    private static boolean past(Gig g, LocalDate today) {
+        return g.getWorkDate() != null && g.getWorkDate().isBefore(today);
     }
 
     private Gig owned(Long id, Long telegramId) {

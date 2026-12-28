@@ -17,10 +17,10 @@ public interface GigRepository extends JpaRepository<Gig, Long>, org.springframe
     /** Лента «Сегодня и завтра»: активные задания с датой не раньше from, сначала срочные, потом по дате */
     @Query("""
         SELECT g FROM Gig g JOIN FETCH g.user u JOIN FETCH g.city
-        WHERE g.isActive = true AND g.workDate >= :from AND g.workDate <= :to
+        WHERE g.isActive = true AND (g.workDate IS NULL OR (g.workDate >= :from AND g.workDate <= :to))
           AND (u.isBanned = false OR u.isBanned IS NULL)
           AND (:cityId IS NULL OR g.city.id = :cityId)
-        ORDER BY g.urgent DESC, g.workDate ASC, g.createdAt DESC
+        ORDER BY g.urgent DESC, g.workDate ASC NULLS LAST, g.createdAt DESC
     """)
     List<Gig> findFeed(@Param("from") LocalDate from, @Param("to") LocalDate to, @Param("cityId") Integer cityId);
 
@@ -36,9 +36,9 @@ public interface GigRepository extends JpaRepository<Gig, Long>, org.springframe
     @org.springframework.data.jpa.repository.Modifying
     @Query("""
         UPDATE Gig g SET g.isActive = false, g.status = job.search.kg.entity.Gig.Status.ARCHIVED
-        WHERE g.isActive = true AND g.workDate < :today
+        WHERE g.isActive = true AND (g.workDate < :today OR (g.workDate IS NULL AND g.createdAt < :undatedBefore))
     """)
-    int deactivateBefore(@Param("today") LocalDate today);
+    int deactivateBefore(@Param("today") LocalDate today, @Param("undatedBefore") java.time.LocalDateTime undatedBefore);
 
     java.util.List<job.search.kg.entity.Gig> findByUser(job.search.kg.entity.User user);
 

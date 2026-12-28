@@ -55,7 +55,7 @@ public class ModerationTargets {
                     r.getModerationStatus().name(), Boolean.TRUE.equals(r.getIsActive()), OperatorPeopleService.person(r.getUser()),
                     r.getUser().getId(), r.getPhone(), r.getCreatedAt())).orElseGet(() -> Info.missing(type, id));
             case GIG -> gigRepository.findById(id).map(g -> new Info(type, id, true, g.getTitle(),
-                    join(g.getPay() + " сом", g.getDescription(), g.getRequirements(), g.getAddress()), g.getStatus().name(),
+                    join(g.getPay() == null ? "Договорная" : g.getPay() + " сом", g.getDescription(), g.getRequirements(), g.getAddress()), g.getStatus().name(),
                     Boolean.TRUE.equals(g.getIsActive()), OperatorPeopleService.person(g.getUser()), g.getUser().getId(), g.getPhone(),
                     g.getCreatedAt())).orElseGet(() -> Info.missing(type, id));
             case SERVICE -> offerRepository.findById(id).map(o -> new Info(type, id, true,
@@ -139,7 +139,7 @@ public class ModerationTargets {
                 Gig.Status prev = g.getStatus();
                 Gig.Status next = switch (d) {
                     case APPROVE -> (prev == Gig.Status.PENDING_REVIEW || prev == Gig.Status.REJECTED || prev == Gig.Status.NEW)
-                            && !g.getWorkDate().isBefore(LocalDate.now(BISHKEK)) ? Gig.Status.ACTIVE : prev;
+                            && (g.getWorkDate() == null || !g.getWorkDate().isBefore(LocalDate.now(BISHKEK))) ? Gig.Status.ACTIVE : prev;
                     case FIX -> Gig.Status.REJECTED;
                     case REJECT -> Gig.Status.ARCHIVED;
                     case BLOCK -> Gig.Status.BLOCKED;

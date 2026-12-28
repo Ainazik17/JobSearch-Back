@@ -133,7 +133,8 @@ public class GigNotificationService {
 
     private String buildMessage(Gig gig, User.Language lang) {
         LocalDate today = LocalDate.now(BISHKEK);
-        String day = gig.getWorkDate().equals(today) ? label(lang, "сегодня", "бүгүн", "today")
+        String day = gig.getWorkDate() == null ? label(lang, "по договорённости", "келишим боюнча", "by agreement")
+                : gig.getWorkDate().equals(today) ? label(lang, "сегодня", "бүгүн", "today")
                 : gig.getWorkDate().equals(today.plusDays(1)) ? label(lang, "завтра", "эртең", "tomorrow")
                 : gig.getWorkDate().format(DateTimeFormatter.ofPattern("d MMMM", Locale.forLanguageTag("ru")));
         String unit = switch (gig.getPayUnit()) {
@@ -148,7 +149,8 @@ public class GigNotificationService {
         msg.append("🗓 ").append(day);
         if (gig.getTimeText() != null && !gig.getTimeText().isBlank()) msg.append(", ").append(escape(gig.getTimeText()));
         msg.append("\n");
-        msg.append("💰 ").append(String.format(Locale.ROOT, "%,d", gig.getPay()).replace(',', ' ')).append(" сом").append(unit).append("\n");
+        msg.append("💰 ").append(gig.getPay() == null ? label(lang, "Договорная", "Келишим боюнча", "Negotiable")
+                : String.format(Locale.ROOT, "%,d", gig.getPay()).replace(',', ' ') + " сом" + unit).append("\n");
         msg.append("📍 ").append(escape(gig.getAddress()));
         msg.append(VacancyNotificationService.voiceLine(gig.getVoiceUrl(), lang));
         return msg.toString();
