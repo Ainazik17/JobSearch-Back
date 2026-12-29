@@ -20,7 +20,7 @@ import java.util.List;
 
 /**
  * Рефералка: пригласивший получает 10% от каждой оплаты PRO приглашённым в первые 12 месяцев после его первой покупки (баллами, 100 баллов = 10 сом).
- * За регистрацию друга: пригласившему +10, новичку +50 — подарочные баллы, на карту не выводятся (100 баллов = поднятие в топ).
+ * За регистрацию друга: пригласившему +20, новичку +50 — подарочные баллы, на карту не выводятся (50 баллов = поднятие в топ).
  */
 @Slf4j
 @Service
@@ -29,7 +29,7 @@ public class BotReferralService {
 
     static final int NEW_USER_BONUS = 50;
     /** Пригласившему за каждого нового пользователя, подарочные баллы */
-    static final int REFERRER_BONUS = 10;
+    static final int REFERRER_BONUS = 20;
     /** Не «Приглашение друга»: так подписаны старые выводимые +100, они считаются в earnedPoints */
     static final String INVITE_DESCRIPTION = "Приглашён друг";
     /** 10% платятся с оплат приглашённого только в течение 12 месяцев с его первой покупки PRO */
@@ -167,6 +167,7 @@ public class BotReferralService {
         response.setReferralsCount(userRepository.countByReferrer(user).intValue());
         response.setPayingReferralsCount((int) userRepository.countPayingReferrals(user));
         response.setRewardPerReferral(REFERRER_BONUS);
+        response.setBoostCost(BoostService.BOOST_COST_POINTS);
         response.setRewardPercent(ProPlans.REFERRAL_SHARE.movePointRight(2).intValue());
         response.setRewardMonths(REFERRAL_WINDOW_MONTHS);
         // Выводимое, заработанное на приглашениях: старые +100 за регистрацию и 10% с оплат
@@ -194,16 +195,16 @@ public class BotReferralService {
         return switch (language == null ? User.Language.RU : language) {
             case RU -> String.format(
                     "🎉 Ваш друг %s присоединился к WORK KG!\n\n+%d баллов вам. " +
-                    "За 100 баллов можно поднять резюме или вакансию в топ на 24 часа — раздел «Сделки».",
-                    name, REFERRER_BONUS);
+                    "За %d баллов можно поднять резюме или вакансию в топ на 24 часа — раздел «Сделки».",
+                    name, REFERRER_BONUS, BoostService.BOOST_COST_POINTS);
             case KY -> String.format(
                     "🎉 Досуңуз %s WORK KG'ге кошулду!\n\nСизге +%d упай. " +
-                    "100 упайга резюмеңизди же вакансияңызды 24 саатка топко көтөрсөңүз болот — «Сделки» бөлүмү.",
-                    name, REFERRER_BONUS);
+                    "%d упайга резюмеңизди же вакансияңызды 24 саатка топко көтөрсөңүз болот — «Сделки» бөлүмү.",
+                    name, REFERRER_BONUS, BoostService.BOOST_COST_POINTS);
             case EN -> String.format(
                     "🎉 Your friend %s joined WORK KG!\n\n+%d points for you. " +
-                    "100 points lift your resume or vacancy to the top for 24 hours — see the «Сделки» tab.",
-                    name, REFERRER_BONUS);
+                    "%d points lift your resume or vacancy to the top for 24 hours — see the «Сделки» tab.",
+                    name, REFERRER_BONUS, BoostService.BOOST_COST_POINTS);
         };
     }
 

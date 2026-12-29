@@ -54,11 +54,11 @@ class BotReferralRulesTest {
     }
 
     private void verifyReferrerPaid(int times) {
-        verify(points, times(times)).addPoints(101L, 10, TransactionType.REFERRAL, "Приглашён друг", 2L);
+        verify(points, times(times)).addPoints(101L, 20, TransactionType.REFERRAL, "Приглашён друг", 2L);
     }
 
     @Test
-    void inviteGivesTenGiftPointsToReferrerAndFiftyToFriend() {
+    void inviteGivesTwentyGiftPointsToReferrerAndFiftyToFriend() {
         registered();
         service.processReferral(101L, 102L);
         verifyReferrerPaid(1);

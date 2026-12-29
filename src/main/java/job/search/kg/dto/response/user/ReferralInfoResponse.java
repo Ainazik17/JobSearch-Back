@@ -14,6 +14,8 @@ public class ReferralInfoResponse {
     private Integer payingReferralsCount;
     /** Подарочные баллы пригласившему за каждого нового пользователя */
     private Integer rewardPerReferral;
+    /** Сколько баллов стоит поднятие в топ на 24 часа */
+    private Integer boostCost;
     /** Процент с каждой оплаты PRO приглашённым */
     private Integer rewardPercent;
     /** Сколько месяцев с первой покупки друга платятся 10% */
