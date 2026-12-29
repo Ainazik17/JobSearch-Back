@@ -12,13 +12,13 @@ public class ReferralInfoResponse {
     private Integer referralsCount;
     /** Приглашённые, которые хотя бы раз оплатили PRO */
     private Integer payingReferralsCount;
-    /** Устарело: за регистрацию друга больше не начисляется (всегда 0) */
+    /** Подарочные баллы пригласившему за каждого нового пользователя */
     private Integer rewardPerReferral;
     /** Процент с каждой оплаты PRO приглашённым */
     private Integer rewardPercent;
     /** Сколько месяцев с первой покупки друга платятся 10% */
     private Integer rewardMonths;
-    /** Всего заработано на приглашениях, баллы */
+    /** Заработано выводимых баллов (10% с оплат и старые +100), без подарочных за регистрацию */
     private Integer earnedPoints;
     /** Сколько баллов принесёт оплата каждого тарифа другом */
     private List<Example> examples;

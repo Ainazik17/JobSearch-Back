@@ -39,6 +39,7 @@ public class BotResumeService {
     private final job.search.kg.repo.ResumeWorkPlaceRepository workPlaceRepository;
 
     private final ResumeRepository resumeRepository;
+    private final job.search.kg.repo.ResumeBoostRepository resumeBoostRepository;
     private final UserRepository userRepository;
     private final CityRepository cityRepository;
     private final CategoryRepository categoryRepository;
@@ -118,8 +119,14 @@ public class BotResumeService {
         User user = userRepository.findByTelegramId(telegramId)
                 .orElseThrow(() -> new ResourceNotFoundException("Пользователь не найден"));
 
+        // «Уже в топе» — чтобы владелец не заплатил за поднятие второй раз
+        var boosted = resumeBoostRepository.findActiveBoostResumeIds(java.time.LocalDateTime.now());
         return resumeRepository.findByUser(user).stream()
-                .map(this::mapToResponse)
+                .map(v -> {
+                    ResumeResponse r = mapToResponse(v);
+                    r.setBoosted(boosted.contains(v.getId()));
+                    return r;
+                })
                 .collect(Collectors.toList());
     }
 

@@ -23,9 +23,13 @@ public class BotUserService {
     private final BotPointsService pointsService;
     private final UserContactService userContactService;
 
-    @Transactional
+    /** Сколько после регистрации ещё можно засчитать приглашение */
+    private static final int LATE_REFERRAL_HOURS = 24;
+
+    @Transactional(noRollbackFor = UserAlreadyExistsException.class)
     public User registerUser(UserRegistrationRequest request) {
         if (userRepository.existsByTelegramId(request.getTelegramId())) {
+            attachLateReferral(request);
             throw new UserAlreadyExistsException("Пользователь уже существует");
         }
 
@@ -43,15 +47,33 @@ public class BotUserService {
         operatorPeopleService.linkPlaceholders(user);
 
         pointsService.addPoints(user.getTelegramId(), 100, PointsTransaction.TransactionType.REGISTRATION, "Registration");
-        if (request.getReferralCode() != null) {
-            userRepository.findByReferralCode(request.getReferralCode())
-                    .ifPresent(referrer -> {
-                        user.setReferrer(referrer);
-                        botReferralService.processReferral(referrer.getTelegramId(), user.getTelegramId());
-                    });
-        }
+        applyReferral(user, request.getReferralCode());
 
         return user;
+    }
+
+    private void applyReferral(User user, String code) {
+        if (code == null || code.isBlank()) return;
+        userRepository.findByReferralCode(code)
+                .filter(referrer -> !referrer.getId().equals(user.getId()))
+                .ifPresent(referrer -> {
+                    user.setReferrer(referrer);
+                    userRepository.save(user);
+                    botReferralService.processReferral(referrer.getTelegramId(), user.getTelegramId());
+                });
+    }
+
+    /**
+     * Друг пришёл по ссылке, но открыл приложение раньше, чем отправил боту номер: приложение уже создало
+     * его без кода, а код приходит вторым запросом. Засчитываем, если аккаунту меньше суток и пригласившего ещё нет.
+     */
+    private void attachLateReferral(UserRegistrationRequest request) {
+        if (request.getReferralCode() == null || request.getReferralCode().isBlank()) return;
+        userRepository.findByTelegramIdForUpdate(request.getTelegramId())
+                .filter(u -> u.getReferrer() == null)
+                .filter(u -> u.getCreatedAt() != null
+                        && u.getCreatedAt().isAfter(java.time.LocalDateTime.now().minusHours(LATE_REFERRAL_HOURS)))
+                .ifPresent(u -> applyReferral(u, request.getReferralCode()));
     }
 
     @Transactional(readOnly = true)

@@ -35,6 +35,7 @@ public class BotVacancyService {
     private final VoiceNoteService voiceNoteService;
 
     private final VacancyRepository vacancyRepository;
+    private final job.search.kg.repo.VacancyBoostRepository vacancyBoostRepository;
     private final UserRepository userRepository;
     private final CityRepository cityRepository;
     private final CategoryRepository categoryRepository;
@@ -149,8 +150,14 @@ public class BotVacancyService {
         User user = userRepository.findByTelegramId(telegramId)
                 .orElseThrow(() -> new ResourceNotFoundException("Пользователь не найден"));
 
+        // «Уже в топе» — чтобы владелец не заплатил за поднятие второй раз
+        var boosted = vacancyBoostRepository.findActiveBoostVacancyIds(java.time.LocalDateTime.now());
         return vacancyRepository.findByUserOrderByStatusAndDate(user).stream()
-                .map(this::mapToResponse)
+                .map(v -> {
+                    VacancyResponse r = mapToResponse(v);
+                    r.setBoosted(boosted.contains(v.getId()));
+                    return r;
+                })
                 .collect(Collectors.toList());
     }
 

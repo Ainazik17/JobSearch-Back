@@ -20,7 +20,7 @@ import java.util.List;
 
 /**
  * Рефералка: пригласивший получает 10% от каждой оплаты PRO приглашённым в первые 12 месяцев после его первой покупки (баллами, 100 баллов = 10 сом).
- * За саму регистрацию друга пригласивший ничего не получает — только новичок +50 баллов.
+ * За регистрацию друга: пригласившему +10, новичку +50 — подарочные баллы, на карту не выводятся (100 баллов = поднятие в топ).
  */
 @Slf4j
 @Service
@@ -28,6 +28,10 @@ import java.util.List;
 public class BotReferralService {
 
     static final int NEW_USER_BONUS = 50;
+    /** Пригласившему за каждого нового пользователя, подарочные баллы */
+    static final int REFERRER_BONUS = 10;
+    /** Не «Приглашение друга»: так подписаны старые выводимые +100, они считаются в earnedPoints */
+    static final String INVITE_DESCRIPTION = "Приглашён друг";
     /** 10% платятся с оплат приглашённого только в течение 12 месяцев с его первой покупки PRO */
     public static final int REFERRAL_WINDOW_MONTHS = 12;
 
@@ -40,23 +44,52 @@ public class BotReferralService {
     @org.springframework.beans.factory.annotation.Value("${bonus.referral.hold-days:14}")
     private int holdDays = 14;
 
+    /**
+     * Награда за регистрацию друга: один раз на новичка, повторный вызов ничего не начислит.
+     * Пригласивший должен быть уже записан новичку (User.referrer) — иначе баллы можно было бы накрутить запросами.
+     */
     @Transactional
     public void processReferral(Long referrerId, Long newUserId) {
         User referrer = userRepository.findByTelegramId(referrerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Реферер не найден"));
 
-        User newUser = userRepository.findByTelegramId(newUserId)
+        // Блокировка новичка: два одновременных запроса не начислят дважды
+        User newUser = userRepository.findByTelegramIdForUpdate(newUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("Новый пользователь не найден"));
+
+        if (newUser.getReferrer() == null || !newUser.getReferrer().getId().equals(referrer.getId())) {
+            log.warn("Referral ignored: {} is not the referrer of {}", referrerId, newUserId);
+            return;
+        }
+        if (transactionRepository.existsByTypeAndRelatedId(PointsTransaction.TransactionType.REFERRAL, newUser.getId())) {
+            log.info("Referral already rewarded for user {}", newUserId);
+            return;
+        }
 
         // Бонус новому пользователю
         pointsService.addPoints(
                 newUserId,
                 NEW_USER_BONUS,
                 PointsTransaction.TransactionType.REFERRAL,
-                "Регистрация по реферальной ссылке"
+                "Регистрация по реферальной ссылке",
+                newUser.getId()
         );
 
-        telegramService.sendMessage(referrerId, getFriendJoinedMessage(referrer.getLanguage(), newUser.getFirstName()));
+        String skip = accountSkipReason(newUser, referrer);
+        if (skip != null) {
+            log.info("Invite reward skipped: referrer={}, newUser={}, reason={}", referrerId, newUserId, skip);
+            return;
+        }
+        pointsService.addPoints(
+                referrerId,
+                REFERRER_BONUS,
+                PointsTransaction.TransactionType.REFERRAL,
+                INVITE_DESCRIPTION,
+                newUser.getId()
+        );
+
+        String msg = getFriendJoinedMessage(referrer.getLanguage(), newUser.getFirstName());
+        AfterCommit.run(() -> telegramService.sendMessage(referrerId, msg));
     }
 
     /**
@@ -102,15 +135,22 @@ public class BotReferralService {
     /** Почему за этот платёж 10% не положены (null — положены) */
     String skipReason(User buyer, User referrer, Payment payment) {
         if (referrer == null) return "NO_REFERRER";
-        if (referrer.getId().equals(buyer.getId())) return "SELF_REFERRAL";
-        // Взаимное приглашение A ↔ B — типичная накрутка
-        if (referrer.getReferrer() != null && referrer.getReferrer().getId().equals(buyer.getId())) return "CIRCULAR_REFERRAL";
-        if (Boolean.TRUE.equals(referrer.getIsBanned())) return "REFERRER_BANNED";
-        if (Boolean.TRUE.equals(referrer.getReferralBlocked())) return "REFERRER_BLOCKED";
+        String account = accountSkipReason(buyer, referrer);
+        if (account != null) return account;
         LocalDateTime paidAt = payment.getCompletedAt() != null ? payment.getCompletedAt() : LocalDateTime.now();
         LocalDateTime first = paymentRepository.findFirstProPaymentAt(buyer);
         if (first == null) first = paidAt;
         if (paidAt.isAfter(first.plusMonths(REFERRAL_WINDOW_MONTHS))) return "WINDOW_EXPIRED";
+        return null;
+    }
+
+    /** Общие для регистрации и оплаты причины не награждать пригласившего */
+    private static String accountSkipReason(User friend, User referrer) {
+        if (referrer.getId().equals(friend.getId())) return "SELF_REFERRAL";
+        // Взаимное приглашение A ↔ B — типичная накрутка
+        if (referrer.getReferrer() != null && referrer.getReferrer().getId().equals(friend.getId())) return "CIRCULAR_REFERRAL";
+        if (Boolean.TRUE.equals(referrer.getIsBanned())) return "REFERRER_BANNED";
+        if (Boolean.TRUE.equals(referrer.getReferralBlocked())) return "REFERRER_BLOCKED";
         return null;
     }
 
@@ -126,11 +166,10 @@ public class BotReferralService {
         response.setReferralLink(referralLink);
         response.setReferralsCount(userRepository.countByReferrer(user).intValue());
         response.setPayingReferralsCount((int) userRepository.countPayingReferrals(user));
-        // За регистрацию больше не платим: награда — процент с оплат
-        response.setRewardPerReferral(0);
+        response.setRewardPerReferral(REFERRER_BONUS);
         response.setRewardPercent(ProPlans.REFERRAL_SHARE.movePointRight(2).intValue());
         response.setRewardMonths(REFERRAL_WINDOW_MONTHS);
-        // Всё, что заработано на приглашениях: старые +100 за регистрацию и 10% с оплат
+        // Выводимое, заработанное на приглашениях: старые +100 за регистрацию и 10% с оплат
         response.setEarnedPoints(transactionRepository.sumByUserAndTypes(user,
                 List.of(PointsTransaction.TransactionType.REFERRAL_PRO)) + legacyRegistrationRewards(user));
         response.setExamples(ProPlans.forSale().stream()
@@ -150,20 +189,21 @@ public class BotReferralService {
                 .sum();
     }
 
-    private String getFriendJoinedMessage(User.Language language, String friendName) {
-        return switch (language) {
+    private static String getFriendJoinedMessage(User.Language language, String friendName) {
+        String name = friendName == null ? "" : friendName.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        return switch (language == null ? User.Language.RU : language) {
             case RU -> String.format(
-                    "🎉 Ваш друг %s присоединился к WORK KG!\n\n" +
-                    "Когда он оформит WORK KG PRO, вы будете получать 10%% от каждой его оплаты в течение 12 месяцев.",
-                    friendName);
+                    "🎉 Ваш друг %s присоединился к WORK KG!\n\n+%d баллов вам. " +
+                    "За 100 баллов можно поднять резюме или вакансию в топ на 24 часа — раздел «Сделки».",
+                    name, REFERRER_BONUS);
             case KY -> String.format(
-                    "🎉 Досуңуз %s WORK KG'ге кошулду!\n\n" +
-                    "Ал WORK KG PRO сатып алганда, 12 ай бою ар бир төлөмүнүн 10%% сизге түшөт.",
-                    friendName);
+                    "🎉 Досуңуз %s WORK KG'ге кошулду!\n\nСизге +%d упай. " +
+                    "100 упайга резюмеңизди же вакансияңызды 24 саатка топко көтөрсөңүз болот — «Сделки» бөлүмү.",
+                    name, REFERRER_BONUS);
             case EN -> String.format(
-                    "🎉 Your friend %s joined WORK KG!\n\n" +
-                    "When they buy WORK KG PRO, you get 10%% of every payment they make for 12 months.",
-                    friendName);
+                    "🎉 Your friend %s joined WORK KG!\n\n+%d points for you. " +
+                    "100 points lift your resume or vacancy to the top for 24 hours — see the «Сделки» tab.",
+                    name, REFERRER_BONUS);
         };
     }
 
