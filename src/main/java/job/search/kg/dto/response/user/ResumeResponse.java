@@ -30,4 +30,6 @@ public class ResumeResponse {
     private Integer categoryId;
     private Integer subcategoryId;
     private String profilePhoto;
+    private Long viewsCount;
+    private Long contactClicksCount;
 }

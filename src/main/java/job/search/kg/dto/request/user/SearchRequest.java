@@ -8,4 +8,9 @@ public class SearchRequest {
     private Integer categoryId;
     private Integer subcategoryId;
     private Integer sphereId;
+    /** Слова из строки поиска: должность, компания */
+    private String query;
+    /** Страница с нуля и её размер; без size — вся выдача */
+    private Integer page;
+    private Integer size;
 }

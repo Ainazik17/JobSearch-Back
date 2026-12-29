@@ -50,4 +50,6 @@ public class VacancyResponse {
     /** Голосовое (presigned-ссылка) и длительность, сек */
     private String voiceUrl;
     private Integer voiceDuration;
+    private Long viewsCount;
+    private Long contactClicksCount;
 }

@@ -20,11 +20,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -48,6 +50,7 @@ public class BotSearchService {
     private final CompanyLogos companyLogos;
 
     private static final int FREE_DAILY_LIMIT = 3;
+    private static final int MAX_PAGE_SIZE = 50;
 
     @Transactional
     public SearchResultResponse<VacancyResponse> searchVacancies(
@@ -71,93 +74,78 @@ public class BotSearchService {
         Set<Long> boostedVacancyIds = vacancyBoostRepository.findActiveBoostVacancyIds(now);
         log.info("Found {} active boosted vacancies", boostedVacancyIds.size());
 
-        List<Vacancy> vacancies = vacancyRepository.findAll(spec);
+        List<Vacancy> vacancies = vacancyRepository.findAll(spec).stream()
+                .filter(v -> SearchText.matches(request.getQuery(), v.getTitle(), v.getCompanyName(),
+                        v.getSubcategory().getNameRu(), v.getCategory().getNameRu()))
+                .toList();
         log.info("Found {} total vacancies matching specification", vacancies.size());
 
         vacancies = sortVacanciesByBoostAndDistance(vacancies, boostedVacancyIds, userLatitude, userLongitude);
 
         boolean hasSubscription = accessService.canSearchJobs(telegramId);
-        log.info("User {} subscription status: {}", telegramId, hasSubscription ? "active" : "inactive");
+        List<Found<Vacancy>> found = arrange(vacancies, hasSubscription, boostedVacancyIds, Vacancy::getId,
+                v -> v.getUser().getTelegramId().equals(telegramId), Vacancy::getCreatedAt,
+                others -> getFreeAccessVacancyIdsOptimized(telegramId, request.getCityId(), request.getSphereId(),
+                        request.getCategoryId(), request.getSubcategoryId(), others));
 
-        List<VacancyResponse> responses = new ArrayList<>();
+        List<Found<Vacancy>> page = page(found, request);
+        Map<Long, List<VacancyMedia>> media = page.isEmpty() ? Map.of() : vacancyMediaRepository
+                .findByVacancyIdInOrderByDisplayOrderAsc(page.stream().map(f -> f.item().getId()).toList())
+                .stream().collect(Collectors.groupingBy(m -> m.getVacancy().getId()));
 
+        SearchResultResponse<VacancyResponse> result = new SearchResultResponse<>();
+        result.setResults(page.stream().map(f -> {
+            List<VacancyMedia> files = media.getOrDefault(f.item().getId(), List.of());
+            return f.open()
+                    ? mapVacancyToResponse(f.item(), userLatitude, userLongitude, f.free(), f.boosted(), files)
+                    : mapVacancyToResponseWithoutSubs(f.item(), userLatitude, userLongitude, f.free(), f.boosted(), files);
+        }).toList());
+        result.setTotal(found.size());
+        log.info("Vacancy search completed for user: {}. Returning {} of {}", telegramId, page.size(), found.size());
+
+        return result;
+    }
+
+    /** Место в выдаче: открыты ли контакты, бесплатный ли доступ, поднято ли объявление */
+    record Found<T>(T item, boolean open, boolean free, boolean boosted) {}
+
+    /**
+     * Порядок выдачи. С подпиской — как отсортировано. Без неё: поднятые бесплатные, поднятые закрытые,
+     * бесплатные, свои (новые сверху), остальные закрытые.
+     */
+    static <T> List<Found<T>> arrange(List<T> sorted, boolean hasSubscription, Set<Long> boosted, Function<T, Long> id,
+                                      java.util.function.Predicate<T> own, Function<T, LocalDateTime> createdAt,
+                                      Function<List<T>, Set<Long>> freeIds) {
+        List<Found<T>> out = new ArrayList<>(sorted.size());
         if (hasSubscription) {
-            log.info("Processing vacancies for subscribed user");
-
-            for (Vacancy vacancy : vacancies) {
-                boolean isBoosted = boostedVacancyIds.contains(vacancy.getId());
-                responses.add(mapVacancyToResponse(vacancy, userLatitude, userLongitude, false, isBoosted));
-            }
-            log.info("Mapped {} vacancies with full access", responses.size());
-
-        } else {
-            log.info("Processing vacancies for non-subscribed user");
-
-            List<Vacancy> userOwnVacancies = new ArrayList<>();
-            List<Vacancy> otherVacancies = new ArrayList<>();
-
-            for (Vacancy vacancy : vacancies) {
-                if (vacancy.getUser().getTelegramId().equals(telegramId)) {
-                    userOwnVacancies.add(vacancy);
-                } else {
-                    otherVacancies.add(vacancy);
+            for (T t : sorted) out.add(new Found<>(t, true, false, boosted.contains(id.apply(t))));
+            return out;
+        }
+        List<T> mine = sorted.stream().filter(own).sorted(Comparator.comparing(createdAt).reversed()).toList();
+        List<T> others = sorted.stream().filter(own.negate()).toList();
+        Set<Long> free = freeIds.apply(others);
+        for (boolean up : new boolean[]{true, false}) {
+            for (boolean open : new boolean[]{true, false}) {
+                if (!up && !open) {
+                    for (T t : mine) out.add(new Found<>(t, true, false, boosted.contains(id.apply(t))));
                 }
-            }
-            log.info("User has {} own vacancies, {} other vacancies", userOwnVacancies.size(), otherVacancies.size());
-
-            Set<Long> freeAccessVacancyIds = getFreeAccessVacancyIdsOptimized(
-                    telegramId,
-                    request.getCityId(),
-                    request.getSphereId(),
-                    request.getCategoryId(),
-                    request.getSubcategoryId(),
-                    otherVacancies
-            );
-            log.info("User has free access to {} vacancies", freeAccessVacancyIds.size());
-
-            // 1. Boosted + free чужие
-            for (Vacancy vacancy : otherVacancies) {
-                if (boostedVacancyIds.contains(vacancy.getId()) && freeAccessVacancyIds.contains(vacancy.getId())) {
-                    responses.add(mapVacancyToResponse(vacancy, userLatitude, userLongitude, true, true));
-                }
-            }
-
-            // 2. Только boosted (не free — закрытые, но наверху)
-            for (Vacancy vacancy : otherVacancies) {
-                if (boostedVacancyIds.contains(vacancy.getId()) && !freeAccessVacancyIds.contains(vacancy.getId())) {
-                    responses.add(mapVacancyToResponseWithoutSubs(vacancy, userLatitude, userLongitude, false, true));
-                }
-            }
-
-            // 3. Только free (не boosted)
-            for (Vacancy vacancy : otherVacancies) {
-                if (!boostedVacancyIds.contains(vacancy.getId()) && freeAccessVacancyIds.contains(vacancy.getId())) {
-                    responses.add(mapVacancyToResponse(vacancy, userLatitude, userLongitude, true, false));
-                }
-            }
-
-            // 4. Свои вакансии по дате создания (от новых к старым)
-            userOwnVacancies.sort(Comparator.comparing(Vacancy::getCreatedAt).reversed());
-            for (Vacancy vacancy : userOwnVacancies) {
-                boolean isBoosted = boostedVacancyIds.contains(vacancy.getId());
-                responses.add(mapVacancyToResponse(vacancy, userLatitude, userLongitude, false, isBoosted));
-            }
-            log.info("Added {} own vacancies sorted by createdAt desc", userOwnVacancies.size());
-
-            // 5. Закрытые чужие вакансии
-            for (Vacancy vacancy : otherVacancies) {
-                if (!boostedVacancyIds.contains(vacancy.getId()) && !freeAccessVacancyIds.contains(vacancy.getId())) {
-                    responses.add(mapVacancyToResponseWithoutSubs(vacancy, userLatitude, userLongitude, false, false));
+                for (T t : others) {
+                    if (boosted.contains(id.apply(t)) == up && free.contains(id.apply(t)) == open) {
+                        out.add(new Found<>(t, open, open, up));
+                    }
                 }
             }
         }
+        return out;
+    }
 
-        SearchResultResponse<VacancyResponse> result = new SearchResultResponse<>();
-        result.setResults(responses);
-        result.setTotal(responses.size());
-        log.info("Vacancy search completed for user: {}. Returning {} results", telegramId, result.getTotal());
-
-        return result;
+    /** Без size отдаём всё: так запрашивают старые версии приложения */
+    static <T> List<T> page(List<T> all, SearchRequest request) {
+        if (request.getSize() == null) return all;
+        int size = Math.min(Math.max(request.getSize(), 1), MAX_PAGE_SIZE);
+        long from = (long) Math.max(request.getPage() == null ? 0 : request.getPage(), 0) * size;
+        if (from >= all.size()) return List.of();
+        return all.subList((int) from, (int) Math.min(from + size, all.size()));
     }
 
     @Transactional
@@ -175,81 +163,33 @@ public class BotSearchService {
         LocalDateTime now = LocalDateTime.now();
         Set<Long> boostedResumeIds = resumeBoostRepository.findActiveBoostResumeIds(now);
 
-        List<Resume> resumes = resumeRepository.findAll(spec);
+        List<Resume> resumes = resumeRepository.findAll(spec).stream()
+                .filter(r -> SearchText.matches(request.getQuery(), r.getName(),
+                        r.getSubcategory().getNameRu(), r.getCategory().getNameRu(), r.getDescription()))
+                .toList();
 
         resumes = sortResumesByBoostOptimized(resumes, boostedResumeIds);
 
         boolean hasSubscription = accessService.canSearchEmployees(telegramId);
+        List<Found<Resume>> found = arrange(resumes, hasSubscription, boostedResumeIds, Resume::getId,
+                r -> r.getUser().getTelegramId().equals(telegramId), Resume::getCreatedAt,
+                others -> getFreeAccessResumeIdsOptimized(telegramId, request.getCityId(), request.getSphereId(),
+                        request.getCategoryId(), request.getSubcategoryId(), others));
 
-        List<ResumeResponse> responses = new ArrayList<>();
-
-        if (hasSubscription) {
-            for (Resume resume : resumes) {
-                boolean isBoosted = boostedResumeIds.contains(resume.getId());
-                responses.add(mapResumeToResponse(resume, false, isBoosted));
-            }
-
-        } else {
-            List<Resume> userOwnResumes = new ArrayList<>();
-            List<Resume> otherResumes = new ArrayList<>();
-
-            for (Resume resume : resumes) {
-                if (resume.getUser().getTelegramId().equals(telegramId)) {
-                    userOwnResumes.add(resume);
-                } else {
-                    otherResumes.add(resume);
-                }
-            }
-
-            Set<Long> freeAccessResumeIds = getFreeAccessResumeIdsOptimized(
-                    telegramId,
-                    request.getCityId(),
-                    request.getSphereId(),
-                    request.getCategoryId(),
-                    request.getSubcategoryId(),
-                    otherResumes
-            );
-
-            // 1. Boosted + free чужие
-            for (Resume resume : otherResumes) {
-                if (boostedResumeIds.contains(resume.getId()) && freeAccessResumeIds.contains(resume.getId())) {
-                    responses.add(mapResumeToResponse(resume, true, true));
-                }
-            }
-
-            // 2. Только boosted (не free — закрытые, но наверху)
-            for (Resume resume : otherResumes) {
-                if (boostedResumeIds.contains(resume.getId()) && !freeAccessResumeIds.contains(resume.getId())) {
-                    responses.add(mapResumeToResponseWithoutSubs(resume, false, true));
-                }
-            }
-
-            // 3. Только free (не boosted)
-            for (Resume resume : otherResumes) {
-                if (!boostedResumeIds.contains(resume.getId()) && freeAccessResumeIds.contains(resume.getId())) {
-                    responses.add(mapResumeToResponse(resume, true, false));
-                }
-            }
-
-            // 4. Свои резюме по дате создания (от новых к старым)
-            userOwnResumes.sort(Comparator.comparing(Resume::getCreatedAt).reversed());
-            for (Resume resume : userOwnResumes) {
-                boolean isBoosted = boostedResumeIds.contains(resume.getId());
-                responses.add(mapResumeToResponse(resume, false, isBoosted));
-            }
-
-            // 5. Закрытые чужие резюме
-            for (Resume resume : otherResumes) {
-                if (!boostedResumeIds.contains(resume.getId()) && !freeAccessResumeIds.contains(resume.getId())) {
-                    responses.add(mapResumeToResponseWithoutSubs(resume, false, false));
-                }
-            }
-        }
+        List<Found<Resume>> page = page(found, request);
+        Map<Long, List<ResumeMedia>> media = page.isEmpty() ? Map.of() : resumeMediaRepository
+                .findByResumeIdInOrderByDisplayOrderAsc(page.stream().map(f -> f.item().getId()).toList())
+                .stream().collect(Collectors.groupingBy(m -> m.getResume().getId()));
 
         SearchResultResponse<ResumeResponse> result = new SearchResultResponse<>();
-        result.setResults(responses);
-        result.setTotal(responses.size());
-        log.info("[searchResumes] Done. telegramId={}, totalResults={}", telegramId, responses.size());
+        result.setResults(page.stream().map(f -> {
+            List<ResumeMedia> files = media.getOrDefault(f.item().getId(), List.of());
+            return f.open()
+                    ? mapResumeToResponse(f.item(), f.free(), f.boosted(), files)
+                    : mapResumeToResponseWithoutSubs(f.item(), f.free(), f.boosted(), files);
+        }).toList());
+        result.setTotal(found.size());
+        log.info("[searchResumes] Done. telegramId={}, returning {} of {}", telegramId, page.size(), found.size());
 
         return result;
     }
@@ -279,7 +219,8 @@ public class BotSearchService {
 
                         // Если оба имеют координаты - сортируем по расстоянию
                         if (dist1 != null && dist2 != null) {
-                            return Double.compare(dist1, dist2);
+                            int byDistance = Double.compare(dist1, dist2);
+                            return byDistance != 0 ? byDistance : Long.compare(v2.getId(), v1.getId());
                         }
 
                         // Вакансии с координатами выше
@@ -288,7 +229,9 @@ public class BotSearchService {
                     }
 
                     // По умолчанию - по дате создания
-                    return v2.getCreatedAt().compareTo(v1.getCreatedAt());
+                    int byDate = v2.getCreatedAt().compareTo(v1.getCreatedAt());
+                    // одинаковая дата — по id, иначе страницы могли бы пересечься
+                    return byDate != 0 ? byDate : Long.compare(v2.getId(), v1.getId());
                 })
                 .collect(Collectors.toList());
     }
@@ -310,6 +253,11 @@ public class BotSearchService {
      * Маппинг вакансии с расстоянием
      */
     public VacancyResponse mapVacancyToResponse(Vacancy vacancy, Double userLat, Double userLon, boolean isfree, boolean isBoosted) {
+        return mapVacancyToResponse(vacancy, userLat, userLon, isfree, isBoosted,
+                vacancyMediaRepository.findByVacancyIdOrderByDisplayOrderAsc(vacancy.getId()));
+    }
+
+    private VacancyResponse mapVacancyToResponse(Vacancy vacancy, Double userLat, Double userLon, boolean isfree, boolean isBoosted, List<VacancyMedia> media) {
         VacancyResponse response = new VacancyResponse();
         response.setPhone(vacancy.getPhone());
 
@@ -324,10 +272,15 @@ public class BotSearchService {
             response.setDistanceKm(distance);
         }
 
-        return getVacancyResponse(vacancy, response, isfree, isBoosted);
+        return getVacancyResponse(vacancy, response, isfree, isBoosted, media);
     }
 
     public VacancyResponse mapVacancyToResponseWithoutSubs(Vacancy vacancy, Double userLat, Double userLon, boolean isFree, boolean isBoosted) {
+        return mapVacancyToResponseWithoutSubs(vacancy, userLat, userLon, isFree, isBoosted,
+                vacancyMediaRepository.findByVacancyIdOrderByDisplayOrderAsc(vacancy.getId()));
+    }
+
+    private VacancyResponse mapVacancyToResponseWithoutSubs(Vacancy vacancy, Double userLat, Double userLon, boolean isFree, boolean isBoosted, List<VacancyMedia> media) {
         VacancyResponse response = new VacancyResponse();
 
         if (vacancy.getPhone() != null && !vacancy.getPhone().isEmpty()) {
@@ -347,7 +300,7 @@ public class BotSearchService {
             response.setDistanceKm(distance);
         }
 
-        return getVacancyResponse(vacancy, response, isFree, isBoosted);
+        return getVacancyResponse(vacancy, response, isFree, isBoosted, media);
     }
 
     // Старые методы без location параметров для обратной совместимости
@@ -448,7 +401,8 @@ public class BotSearchService {
                     if (r1HasBoost && !r2HasBoost) return -1;
                     if (!r1HasBoost && r2HasBoost) return 1;
 
-                    return r2.getCreatedAt().compareTo(r1.getCreatedAt());
+                    int byDate = r2.getCreatedAt().compareTo(r1.getCreatedAt());
+                    return byDate != 0 ? byDate : Long.compare(r2.getId(), r1.getId());
                 })
                 .collect(Collectors.toList());
     }
@@ -469,6 +423,12 @@ public class BotSearchService {
 
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
+            // карточке нужны автор, город, профессия и просмотры — берём одним запросом, а не по одному на объявление
+            root.fetch("user");
+            root.fetch("city");
+            root.fetch("subcategory");
+            root.fetch("category").fetch("sphere", JoinType.LEFT);
+            root.fetch("statistics", JoinType.LEFT);
             predicates.add(cb.equal(root.get("isActive"), true));
 
             if (cityId != null) {
@@ -494,6 +454,12 @@ public class BotSearchService {
 
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
+            // карточке нужны автор, город, профессия и просмотры — берём одним запросом, а не по одному на объявление
+            root.fetch("user");
+            root.fetch("city");
+            root.fetch("subcategory");
+            root.fetch("category").fetch("sphere", JoinType.LEFT);
+            root.fetch("statistics", JoinType.LEFT);
             predicates.add(cb.equal(root.get("isActive"), true));
 
             if (cityId != null) {
@@ -577,6 +543,11 @@ public class BotSearchService {
     }
 
     public ResumeResponse mapResumeToResponse(Resume resume, boolean isFree, boolean isBoosted) {
+        return mapResumeToResponse(resume, isFree, isBoosted,
+                resumeMediaRepository.findByResumeIdOrderByDisplayOrderAsc(resume.getId()));
+    }
+
+    private ResumeResponse mapResumeToResponse(Resume resume, boolean isFree, boolean isBoosted, List<ResumeMedia> media) {
         ResumeResponse response = new ResumeResponse();
         response.setId(resume.getId());
         response.setName(resume.getName());
@@ -596,10 +567,11 @@ public class BotSearchService {
         response.setFree(isFree);
         response.setBoosted(isBoosted);
         response.setTelegramUsername(resume.getUser().getUsername());
-       // response.setProfilePhoto(resume.getProfilePhotoUrl());
+        ResumeStatistics stats = resume.getStatistics();
+        response.setViewsCount(stats == null ? 0L : stats.getViewsCount());
+        response.setContactClicksCount(stats == null ? 0L : stats.getContactClicksCount());
 
-        List<MediaResponse> mediaList = resumeMediaRepository
-                .findByResumeIdOrderByDisplayOrderAsc(resume.getId())
+        List<MediaResponse> mediaList = media
                 .stream()
                 .map(this::mapResumeMediaToResponse)
                 .collect(Collectors.toList());
@@ -609,6 +581,11 @@ public class BotSearchService {
     }
 
     public ResumeResponse mapResumeToResponseWithoutSubs(Resume resume, boolean isFree, boolean isBoosted) {
+        return mapResumeToResponseWithoutSubs(resume, isFree, isBoosted,
+                resumeMediaRepository.findByResumeIdOrderByDisplayOrderAsc(resume.getId()));
+    }
+
+    private ResumeResponse mapResumeToResponseWithoutSubs(Resume resume, boolean isFree, boolean isBoosted, List<ResumeMedia> media) {
         ResumeResponse response = new ResumeResponse();
 
         if (resume.getPhone() != null && !resume.getPhone().isEmpty()) {
@@ -633,10 +610,11 @@ public class BotSearchService {
         response.setCategoryId(resume.getCategory().getId());
         response.setSubcategoryId(resume.getSubcategory().getId());
         response.setTelegramUsername(resume.getUser().getUsername());
-       // response.setProfilePhoto(resume.getProfilePhotoUrl());
+        ResumeStatistics stats = resume.getStatistics();
+        response.setViewsCount(stats == null ? 0L : stats.getViewsCount());
+        response.setContactClicksCount(stats == null ? 0L : stats.getContactClicksCount());
 
-        List<MediaResponse> mediaList = resumeMediaRepository
-                .findByResumeIdOrderByDisplayOrderAsc(resume.getId())
+        List<MediaResponse> mediaList = media
                 .stream()
                 .map(this::mapResumeMediaToResponse)
                 .collect(Collectors.toList());
@@ -701,7 +679,7 @@ public class BotSearchService {
     }
 
     @NonNull
-    private VacancyResponse getVacancyResponse(Vacancy vacancy, VacancyResponse response, boolean isFree, boolean isBoosted) {
+    private VacancyResponse getVacancyResponse(Vacancy vacancy, VacancyResponse response, boolean isFree, boolean isBoosted, List<VacancyMedia> media) {
         response.setId(vacancy.getId());
         response.setTitle(vacancy.getTitle());
         response.setDescription(vacancy.getDescription());
@@ -735,10 +713,11 @@ public class BotSearchService {
         response.setVoiceUrl(vacancy.getVoiceUrl() == null ? null : minioStorageService.resolveUrl(vacancy.getVoiceUrl()));
         response.setVoiceDuration(vacancy.getVoiceUrl() == null ? null : vacancy.getVoiceDuration());
         response.setBoosted(isBoosted);
+        VacancyStatistics stats = vacancy.getStatistics();
+        response.setViewsCount(stats == null ? 0L : stats.getViewsCount());
+        response.setContactClicksCount(stats == null ? 0L : stats.getContactClicksCount());
 
-
-        List<MediaResponse> mediaList = vacancyMediaRepository
-                .findByVacancyIdOrderByDisplayOrderAsc(vacancy.getId())
+        List<MediaResponse> mediaList = media
                 .stream()
                 .map(this::mapVacancyMediaToResponse)
                 .collect(Collectors.toList());

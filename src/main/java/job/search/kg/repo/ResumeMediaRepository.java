@@ -11,4 +11,6 @@ public interface ResumeMediaRepository extends JpaRepository<ResumeMedia, Long> 
 
     List<ResumeMedia> findByResumeIdOrderByDisplayOrderAsc(Long resumeId);
 
+    List<ResumeMedia> findByResumeIdInOrderByDisplayOrderAsc(java.util.Collection<Long> resumeIds);
+
 }

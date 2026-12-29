@@ -10,4 +10,6 @@ import java.util.List;
 public interface VacancyMediaRepository extends JpaRepository<VacancyMedia, Long> {
 
     List<VacancyMedia> findByVacancyIdOrderByDisplayOrderAsc(Long vacancyId);
+
+    List<VacancyMedia> findByVacancyIdInOrderByDisplayOrderAsc(java.util.Collection<Long> vacancyIds);
 }
