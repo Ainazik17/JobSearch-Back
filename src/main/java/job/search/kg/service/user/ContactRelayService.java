@@ -29,6 +29,8 @@ public class ContactRelayService {
     /** Не чаще раза в 10 минут от одного человека по одному объявлению */
     private static final long COOLDOWN_MS = 10 * 60 * 1000;
 
+    private static final String NO_TELEGRAM = "В Telegram написать не получится. Лучше свяжитесь по WhatsApp";
+
     private final UserRepository userRepository;
     private final TelegramService telegramService;
     private final ContactMasking contactMasking;
@@ -46,6 +48,8 @@ public class ContactRelayService {
         if (!contactMasking.canSeeContacts(viewerTelegramId, owner.getTelegramId())) {
             throw new AccessDeniedException("Контакты доступны с PRO");
         }
+        // Объявление загрузил оператор, автора в боте ещё нет: писать некуда
+        if (owner.isPlaceholder()) throw new IllegalArgumentException(NO_TELEGRAM);
         User viewer = userRepository.findByTelegramId(viewerTelegramId)
                 .orElseThrow(() -> new ResourceNotFoundException("Пользователь не найден"));
 
@@ -77,7 +81,10 @@ public class ContactRelayService {
                 + "хочет связаться " + escape(subject) + ".\n\n"
                 + (phone != null ? "📞 " + escape(phone) + "\n\n" : "")
                 + "Ответьте кнопкой ниже.";
-        telegramService.sendMessageWithKeyboard(owner.getTelegramId(), text, List.of(row));
+        if (!telegramService.sendMessageWithKeyboard(owner.getTelegramId(), text, List.of(row))) {
+            lastSent.remove(k); // не дошло (бот заблокирован) — не говорим «отправлено» и не держим паузу
+            throw new IllegalArgumentException(NO_TELEGRAM);
+        }
         return true;
     }
 
