@@ -10,6 +10,7 @@ import job.search.kg.service.MinioStorageService;
 import job.search.kg.util.YouTube;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Limit;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,6 +53,13 @@ public class BotSeriesService {
                 .map(e -> episode(e, access))
                 .toList());
         return r;
+    }
+
+    /** Видео для главного экрана — последнее добавленное в админке; null — видео ещё нет */
+    @Transactional(readOnly = true)
+    public SeriesResponse.Episode latest(Long telegramId) {
+        return episodeRepository.findNewestVisible(Limit.of(1)).stream().findFirst()
+                .map(e -> episode(e, hasAccess(telegramId))).orElse(null);
     }
 
     /** Одна серия со ссылкой на видео; закрытая без тарифа — 403 */
