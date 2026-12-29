@@ -39,6 +39,11 @@ public class Vacancy {
     @Column(name = "company_name")
     private String companyName;
 
+    /** Логотип для вакансии без профиля компании (ставит администратор); null — логотип компании автора */
+    @JsonIgnore
+    @Column(name = "company_logo_url", length = 500)
+    private String companyLogoUrl;
+
     @Column(name = "phone", length = 20)
     private String phone;
 

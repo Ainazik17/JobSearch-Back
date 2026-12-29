@@ -707,7 +707,8 @@ public class BotSearchService {
         response.setDescription(vacancy.getDescription());
         response.setSalary(vacancy.getSalary());
         response.setCompanyName(vacancy.getCompanyName());
-        response.setCompanyLogoUrl(companyLogos.forOwner(vacancy.getUser().getId()));
+        response.setCompanyLogoUrl(vacancy.getCompanyLogoUrl() != null
+                ? companyLogos.resolve(vacancy.getCompanyLogoUrl()) : companyLogos.forOwner(vacancy.getUser().getId()));
         response.setCityName(vacancy.getCity().getNameRu());
         response.setCategoryName(vacancy.getCategory().getNameRu());
         response.setSubcategoryName(vacancy.getSubcategory().getNameRu());
