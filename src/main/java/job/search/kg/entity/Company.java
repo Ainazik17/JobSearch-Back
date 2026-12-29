@@ -53,6 +53,10 @@ public class Company {
     @Column(name = "cover_url", length = 500)
     private String coverUrl;
 
+    /** Логотип: квадрат рядом с названием; null — инициалы */
+    @Column(name = "logo_url", length = 500)
+    private String logoUrl;
+
     @Column(nullable = false)
     private Boolean verified = false;
 

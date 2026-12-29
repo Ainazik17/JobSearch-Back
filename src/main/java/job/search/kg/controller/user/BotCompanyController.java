@@ -82,8 +82,9 @@ public class BotCompanyController {
     public CompanyResponse addPhoto(@RequestParam Long telegramId,
                                     @RequestParam("file") MultipartFile file,
                                     @RequestParam(required = false) String caption,
-                                    @RequestParam(defaultValue = "false") boolean cover) throws Exception {
-        return companyService.addPhoto(telegramId, file, caption, cover);
+                                    @RequestParam(defaultValue = "false") boolean cover,
+                                    @RequestParam(defaultValue = "false") boolean logo) throws Exception {
+        return companyService.addPhoto(telegramId, file, caption, cover, logo);
     }
 
     @DeleteMapping("/photos/{photoId}")

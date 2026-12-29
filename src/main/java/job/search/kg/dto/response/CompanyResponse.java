@@ -16,6 +16,7 @@ public class CompanyResponse {
     private String cityName;
     private String tagline;
     private String coverUrl;
+    private String logoUrl;         // null — инициалы
     private boolean verified;
     private Double rating;          // null — отзывов нет
     private long reviewsCount;

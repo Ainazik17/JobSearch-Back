@@ -29,6 +29,7 @@ public class BotCompanyService {
 
     private final CompanyRepository companyRepository;
     private final CompanyPhotoRepository photoRepository;
+    private final CompanyLogos companyLogos;
     private final CompanyFollowerRepository followerRepository;
     private final CompanyReviewRepository reviewRepository;
     private final VacancyRepository vacancyRepository;
@@ -94,7 +95,8 @@ public class BotCompanyService {
         if (v == null) return null;
         return companyRepository.findByUserId(v.getUser().getId())
                 .map(c -> CompanyResponse.builder().id(c.getId()).name(c.getName())
-                        .verified(Boolean.TRUE.equals(c.getVerified())).coverUrl(resolve(c.getCoverUrl())).build())
+                        .verified(Boolean.TRUE.equals(c.getVerified())).coverUrl(resolve(c.getCoverUrl()))
+                        .logoUrl(resolve(c.getLogoUrl())).build())
                 .orElse(null);
     }
 
@@ -186,9 +188,9 @@ public class BotCompanyService {
         }
     }
 
-    /** Фото в ленту или обложка (cover=true) */
+    /** Фото в ленту, обложка (cover=true) или логотип (logo=true) */
     @Transactional
-    public CompanyResponse addPhoto(Long telegramId, MultipartFile file, String caption, boolean cover) throws Exception {
+    public CompanyResponse addPhoto(Long telegramId, MultipartFile file, String caption, boolean cover, boolean logo) throws Exception {
         User user = user(telegramId);
         Company c = companyRepository.findByUser(user)
                 .orElseThrow(() -> new ResourceNotFoundException("Сначала создайте профиль компании"));
@@ -198,7 +200,13 @@ public class BotCompanyService {
             throw new IllegalArgumentException("Подходят только JPG, PNG или WEBP");
         }
         String url = storage.uploadCompanyFile(file, c.getId());
-        if (cover) {
+        if (logo) {
+            String old = c.getLogoUrl();
+            c.setLogoUrl(url);
+            companyRepository.save(c);
+            job.search.kg.util.AfterCommit.run(companyLogos::refresh);
+            deleteQuietly(old);
+        } else if (cover) {
             String old = c.getCoverUrl();
             c.setCoverUrl(url);
             companyRepository.save(c);
@@ -234,7 +242,7 @@ public class BotCompanyService {
         return CompanyResponse.builder()
                 .id(c.getId()).name(c.getName()).type(c.getType()).sphere(c.getSphere())
                 .cityName(c.getCity() != null ? c.getCity().getNameRu() : null)
-                .tagline(c.getTagline()).coverUrl(resolve(c.getCoverUrl()))
+                .tagline(c.getTagline()).coverUrl(resolve(c.getCoverUrl())).logoUrl(resolve(c.getLogoUrl()))
                 .verified(Boolean.TRUE.equals(c.getVerified()))
                 .rating(s.rating()).reviewsCount(s.count()).paidOnTimePct(s.paidPct())
                 .vacanciesCount(vacanciesCount).following(following).mine(mine)

@@ -22,6 +22,8 @@ public class VacancyResponse {
     private String description;
     private String salary;
     private String companyName;
+    /** Логотип компании автора (presigned-ссылка); null — инициалы */
+    private String companyLogoUrl;
     private String phone;
     private String cityName;
     private String categoryName;

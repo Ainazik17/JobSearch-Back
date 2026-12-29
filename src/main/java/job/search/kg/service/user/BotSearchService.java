@@ -45,6 +45,7 @@ public class BotSearchService {
     private final FreeAccessTrackingRepository freeAccessTrackingRepository;
     private final LocationService locationService;
     private final MinioStorageService minioStorageService;
+    private final CompanyLogos companyLogos;
 
     private static final int FREE_DAILY_LIMIT = 3;
 
@@ -706,6 +707,7 @@ public class BotSearchService {
         response.setDescription(vacancy.getDescription());
         response.setSalary(vacancy.getSalary());
         response.setCompanyName(vacancy.getCompanyName());
+        response.setCompanyLogoUrl(companyLogos.forOwner(vacancy.getUser().getId()));
         response.setCityName(vacancy.getCity().getNameRu());
         response.setCategoryName(vacancy.getCategory().getNameRu());
         response.setSubcategoryName(vacancy.getSubcategory().getNameRu());

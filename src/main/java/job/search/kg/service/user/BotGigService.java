@@ -117,6 +117,10 @@ public class BotGigService {
                             .map(g -> toResponse(g, viewerTelegramId, null, null))
                             .toList();
                     String cover = null;
+                    String logo = null;
+                    if (company != null && company.getLogoUrl() != null) {
+                        try { logo = storage.resolveUrl(company.getLogoUrl()); } catch (Exception ignored) { }
+                    }
                     if (company != null && company.getCoverUrl() != null) {
                         try { cover = storage.resolveUrl(company.getCoverUrl()); } catch (Exception ignored) { }
                     }
@@ -126,6 +130,7 @@ public class BotGigService {
                             .companyId(company != null ? company.getId() : null)
                             .verified(company != null && Boolean.TRUE.equals(company.getVerified()))
                             .coverUrl(cover)
+                            .logoUrl(logo)
                             .type(company != null && company.getType() != null ? company.getType() : "Частное лицо")
                             .gigsCount(gigs.size())
                             .openGigs(open)

@@ -29,6 +29,10 @@ public interface CompanyRepository extends JpaRepository<Company, Long>, org.spr
     @Query("SELECT v.user.id, COUNT(v) FROM Vacancy v WHERE v.isActive = true GROUP BY v.user.id")
     List<Object[]> countActiveVacanciesByUser();
 
+    /** [userId владельца, logo_url] — у кого загружен логотип */
+    @Query("SELECT c.user.id, c.logoUrl FROM Company c WHERE c.logoUrl IS NOT NULL AND c.status = job.search.kg.entity.Company.Status.ACTIVE")
+    List<Object[]> findLogos();
+
     // ---------- Модерация ----------
     java.util.List<Company> findByStatusOrderByCreatedAtAsc(Company.Status status);
 
